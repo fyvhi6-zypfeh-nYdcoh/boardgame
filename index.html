@@ -139,6 +139,25 @@
   .wopt:hover{border-color:#3f4f5e}
   .wopt.on{border-color:#4d7fa8;background:#1c2833}
   .wopt input{position:absolute;opacity:0;pointer-events:none}
+  .modehead h2{margin:6px 0 6px;font-size:18px;font-weight:500;color:var(--text)}
+  .modehead p{margin:0;font-size:12px;color:var(--dim);line-height:1.7}
+  .modesel{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .modecard{border:1px solid var(--line);border-radius:6px;background:#161c22;padding:12px 14px;cursor:pointer}
+  .modecard:hover{border-color:#3f4f5e}
+  .modecard.on{border-color:var(--gold);background:#20242a}
+  .mctop{display:flex;align-items:center;gap:8px}
+  .modecard h3{margin:0;font-size:14px;font-weight:500;color:var(--text)}
+  .mbadge{font-size:10px;color:var(--gold);border:1px solid var(--gold);border-radius:3px;padding:1px 5px}
+  .mdur{margin:6px 0 8px;font-size:11px;color:var(--gold)}
+  .modecard p{margin:0;font-size:12px;color:var(--dim);line-height:1.7}
+  .quicksub{display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:11px;color:var(--dim);line-height:1.6;cursor:pointer}
+  .quicksub input{margin-top:2px;accent-color:var(--gold)}
+  .quicksub b{color:#c3cdd8;font-weight:500}
+  .modecfg{width:100%;border-collapse:collapse;font-size:11px}
+  .modecfg th,.modecfg td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left}
+  .modecfg th{color:var(--dim);font-weight:400;width:120px;white-space:nowrap}
+  .modecfg td b{color:#c3cdd8;font-weight:500}
+  .mref{color:#5f6b78;font-size:10px;margin-left:6px}
   .wopt .wchip{grid-row:1/3}
   .wtxt{display:flex;flex-direction:column;gap:1px}
   .wtxt b{font-size:11px;font-weight:500;color:#c2cdd8}
@@ -354,6 +373,7 @@
     .dlayout{grid-template-columns:1fr}
     .mhead{grid-template-columns:1fr}
     .wsel{grid-template-columns:1fr}
+    .modesel{grid-template-columns:1fr}
     .sumgrid{grid-template-columns:1fr}
   }
 </style>
@@ -1212,6 +1232,180 @@ function closeModal() {
 }
 
 /* ============================================================
+   全局模式配置表（单一信源 · 开局选定，整局锁定）
+   ------------------------------------------------------------
+   后续模块必须先读 modeCfg(字段) 再决定分支，禁止在表外写死：
+     3-B 后勤 / 3-C 指挥 / 3-D 迷雾 / 3-E 单位状态 /
+     3-F 交战裁决 / 3-G 时间结构 / 4-A AI 风格
+   用法：modeCfg("fog").level 走分支，modeCfg("fog").label 用于展示。
+   ============================================================ */
+const MODE_FIELDS = [
+  { key: "fog",        cn: "迷雾等级", ref: "3-D" },
+  { key: "logistics",  cn: "后勤等级", ref: "3-B" },
+  { key: "command",    cn: "指挥等级", ref: "3-C" },
+  { key: "unitStatus", cn: "单位状态", ref: "3-E" },
+  { key: "resolution", cn: "交战裁决", ref: "3-F" },
+  { key: "time",       cn: "时间结构", ref: "3-G" },
+  { key: "ai",         cn: "AI 风格",  ref: "4-A" },
+];
+
+const MODES = {
+  arcade: {
+    id: "arcade", name: "街机模式", badge: "爽快",
+    summary: "18 大回合，每方每大回合所有单位各行动 1 次；迷雾半透明、后勤与指挥降级，裁决偏爽快。",
+    duration: "约 20 分钟", rounds: 18,
+    fog:        { level: "translucent", label: "半透明（只隐藏类型，不隐藏存在）" },
+    logistics:  { level: "simple",      label: "简化（仅状态圆点）" },
+    command:    { level: "weak",        label: "弱化（指挥部被毁仅降攻）" },
+    unitStatus: { level: "hp",          label: "仅 HP" },
+    resolution: { level: "subtract",    label: "减法 + 随机系数" },
+    time:       { level: "perUnit",     label: "逐单位行动（每方每大回合所有单位各 1 次）", stages: [] },
+    ai:         { level: "binary",      label: "激进 / 保守", styles: ["激进", "保守"] },
+  },
+  krieg: {
+    id: "krieg", name: "军推模式", badge: "拟真",
+    summary: "12 大回合、五阶段命令制（侦察→命令→机动→交战→整理），每阶段每方只做 1 次决策；严格迷雾、完整后勤与 C3 链。",
+    duration: "约 30–40 分钟", rounds: 12,
+    fog:        { level: "strict",      label: "严格（四级置信度）" },
+    logistics:  { level: "full",        label: "完整（弹药 + 燃料 + 补给链）" },
+    command:    { level: "c3",          label: "完整 C3 链（命令延迟 + 通信中断 + 失控）" },
+    unitStatus: { level: "full",        label: "HP + 弹药 + 燃料 + 士气 + 疲劳 + 战损" },
+    resolution: { level: "probability", label: "命中概率 + 压制 + 协同 + 附带损伤" },
+    time:       { level: "stages5",     label: "五阶段命令制（每阶段每方 1 次决策）",
+                  stages: ["侦察", "命令", "机动", "交战", "整理"] },
+    ai:         { level: "command",     label: "指挥风格 + 情报处理能力 + 会误判" },
+  },
+};
+/* 快速军推：军推规则不变，只压缩回合数与阶段合并 */
+MODES["krieg-quick"] = {
+  ...MODES.krieg,
+  id: "krieg-quick", parent: "krieg", name: "快速军推", badge: "压缩",
+  summary: "军推口径不变，压缩为 8 大回合、三阶段（侦察命令→机动交战→整理），目标 25 分钟。",
+  duration: "约 25 分钟", rounds: 8,
+  time: { level: "stages3", label: "三阶段命令制（侦察命令 → 机动交战 → 整理）",
+          stages: ["侦察命令", "机动交战", "整理"] },
+};
+
+const MODE_CHOICES = ["arcade", "krieg"];
+const MODE_LS_KEY = "library2039.lastMode";
+
+function modeById(id) { return MODES[id] || MODES.arcade; }
+function lastModeId() {
+  try {
+    const v = localStorage.getItem(MODE_LS_KEY);
+    if (MODES[v]) return v;
+  } catch {}
+  return STATE.lastModeId || "arcade";
+}
+function writeLastMode(id) {
+  STATE.lastModeId = id;
+  try { localStorage.setItem(MODE_LS_KEY, id); } catch {}
+}
+/** 后续模块唯一入口：读当前模式的某个字段（未选定时读上次使用）。 */
+function modeCfg(key) { return currentMode()[key]; }
+function currentMode() {
+  const mt = STATE.match;
+  return modeById((mt && mt.modeId) || lastModeId());
+}
+function roundsOf() { return currentMode().rounds; }
+
+/** 开局选定后整局不可切换：锁定前可改，锁定后任何 setMode 都被拒绝。 */
+function setMode(id) {
+  const mt = STATE.match;
+  if (!mt) return { ok: false, msg: "没有进行中的对局" };
+  if (mt.modeLocked) return { ok: false, msg: "模式已在开局锁定，整局不可切换" };
+  if (!MODES[id]) return { ok: false, msg: "未知模式：" + id };
+  mt.modeId = id;
+  return { ok: true, mode: id };
+}
+function lockMode(id) {
+  const r = setMode(id);
+  if (!r.ok) return r;
+  STATE.match.modeLocked = true;
+  writeLastMode(id);
+  return r;
+}
+
+/* ---------- 模式选择弹窗：部署完成后、主推演开始前 ---------- */
+function openModeModal(map) {
+  const mt = STATE.match;
+  const init = mt.modeId || lastModeId();
+  let base = init === "krieg-quick" ? "krieg" : init;
+  if (!MODE_CHOICES.includes(base)) base = "arcade";
+  let quick = init === "krieg-quick";
+  const pending = () => (base === "krieg" && quick) ? "krieg-quick" : base;
+
+  const card = (id) => {
+    const m = MODES[id];
+    return `<div class="modecard${base === id ? " on" : ""}" data-m="${id}">
+      <div class="mctop"><h3>${m.name}</h3><span class="mbadge">${m.badge}</span></div>
+      <div class="mdur">${m.duration} · ${m.rounds} 大回合</div>
+      <p>${m.summary}</p>
+      ${id === "krieg" ? `<label class="quicksub"><input type="checkbox" id="mode-quick" ${quick ? "checked" : ""}>
+        <span><b>快速军推</b>　8 大回合 · 三阶段（侦察命令 → 机动交战 → 整理） · 约 25 分钟</span></label>` : ""}
+    </div>`;
+  };
+
+  $("#modal-body").innerHTML = `
+    <div class="modehead">
+      <div class="mtags"><span class="mid">模式选择</span><span class="era">开局选定 · 整局不可切换</span></div>
+      <h2>选择推演模式</h2>
+      <p>部署与侦查已完成，进入主推演前先确定本局规则口径。下表即本局生效值，后续模块逐字段读取。</p>
+    </div>
+    <div class="msec"><h4>推演模式 <span class="dim">默认沿用上次使用</span></h4>
+      <div class="modesel" id="modesel">${MODE_CHOICES.map(card).join("")}</div></div>
+    <div class="msec"><h4>本局生效配置 <span class="dim">单一信源，不写死</span></h4>
+      <table class="modecfg"><tbody id="mode-cfg"></tbody></table></div>
+    <div class="mfoot">
+      <button class="ghost" id="btn-mode-cancel">返回情报摘要</button>
+      <button class="primary" id="btn-mode-go">开始推演</button>
+    </div>`;
+
+  const renderCfg = () => {
+    const m = modeById(pending());
+    $("#mode-cfg").innerHTML = MODE_FIELDS.map((f) =>
+      `<tr><th>${f.cn}<span class="mref">${f.ref}</span></th><td><b>${m[f.key].label}</b></td></tr>`).join("");
+    $("#btn-mode-go").textContent = `以「${m.name}」开始推演`;
+    $$("#modesel .modecard").forEach((el) => el.classList.toggle("on", el.dataset.m === base));
+  };
+  renderCfg();
+
+  $("#modesel").addEventListener("click", (e) => {
+    const c = e.target.closest(".modecard");
+    if (!c) return;
+    if (e.target.closest(".quicksub")) {
+      // 点快速子选项时保持军推选中，具体勾选值由下面的 change 事件更新
+      base = "krieg";
+      renderCfg();
+      return;
+    }
+    base = c.dataset.m;
+    if (base !== "krieg") quick = false;
+    renderCfg();
+  });
+  $("#mode-quick").addEventListener("change", (e) => {
+    base = "krieg"; quick = e.target.checked; renderCfg();
+  });
+  $("#btn-mode-cancel").addEventListener("click", closeModal);
+  $("#btn-mode-go").addEventListener("click", () => {
+    const r = lockMode(pending());
+    if (!r.ok) return;
+    closeModal();
+    startBattle(map);
+  });
+  $("#modal .mclose").addEventListener("click", closeModal);
+  $("#modal").classList.add("show");
+}
+
+/** 仅供回归测试读取弹窗当前选中项（生产逻辑不依赖）。 */
+function pendingModeIdForTest() {
+  const on = $("#modesel .modecard.on");
+  if (!on) return null;
+  const q = $("#mode-quick");
+  return (on.dataset.m === "krieg" && q && q.checked) ? "krieg-quick" : on.dataset.m;
+}
+
+/* ============================================================
    部署与侦查阶段
    ------------------------------------------------------------
    阶段机：deploy（逐方闭眼部署）→ scout（每方 2 次侦察）→ summary
@@ -1225,7 +1419,8 @@ const PHASE_CN = {
 };
 
 /* ---------- 回合制移动与交战：常量 ---------- */
-const MAX_ROUNDS = 18;
+/* 兼容导出（旧回归断言读它）：真值一律经 roundsOf() 从 MODES 读，禁止再写死 */
+const MAX_ROUNDS = MODES.arcade.rounds;
 /* 行动顺序按规定为 红 → 蓝 → 绿（2 人图 红 → 蓝）。
    注意这与部署/侦查的席位顺序（蓝红绿）不同，两者刻意分开：
    席位顺序是座位，行动顺序是规则。 */
@@ -1282,6 +1477,8 @@ function newMatch(map) {
     lastResult: null,
     revealAll: false,
     battle: null,     // 推演状态，进入推演阶段时由 startBattle() 构建
+    modeId: null,     // 开局选定的模式，未选定时读 lastModeId()
+    modeLocked: false,// 整局不可切换
   };
 }
 
@@ -1549,7 +1746,7 @@ function phaseLeftText(map) {
     return `侦察剩余 ${mt.participants.reduce((a, s) => a + (scoutBudget() - mt.scout[s].used), 0)} 次（上限 ${scoutBudget()}×${mt.participants.length}）`;
   if (mt.phase === "summary") return "情报已汇总 · 进入推演";
   if (mt.phase === "battle" && b)
-    return `大回合 <b class="remain">${b.round}</b> / ${MAX_ROUNDS} · ${SIDE_CN[curSide()]}行动窗口`;
+    return `大回合 <b class="remain">${b.round}</b> / ${roundsOf()} · ${SIDE_CN[curSide()]}行动窗口`;
   if (mt.phase === "result") return b ? (b.winner ? SIDE_CN[b.winner] + " 胜" : "平局") : "已结束";
   return "本阶段已完成";
 }
@@ -1665,11 +1862,11 @@ function renderActionPanel(map, wid) {
 
   if (mt.phase === "summary") {
     box.innerHTML = `<div class="ph">情报摘要已完成</div>
-      <div class="note">三方情报已汇总到下方「情报摘要面板」。确认后进入回合推演（上限 ${MAX_ROUNDS} 大回合）。</div>
+      <div class="note">三方情报已汇总到下方「情报摘要面板」。确认后先选择推演模式，再进入回合推演（当前模式上限 ${roundsOf()} 大回合）。</div>
       <div class="btnrow"><button class="primary sm" id="btn-battle">进入回合推演</button></div>
       <div class="btnrow"><button class="ghost sm" id="btn-restart">重开本图</button>
       <button class="ghost sm" id="btn-back2">返回地图库</button></div>`;
-    $("#btn-battle").addEventListener("click", () => startBattle(map));
+    $("#btn-battle").addEventListener("click", () => openModeModal(map));
     $("#btn-restart").addEventListener("click", () => { STATE.match = newMatch(map); renderDeploy(); });
     $("#btn-back2").addEventListener("click", backToLibrary);
     return;
@@ -1874,7 +2071,7 @@ function renderBattlePanel(map, wid, box) {
   }
 
   box.innerHTML = `
-    <div class="ph">大回合 <b class="remain">${b.round}</b> / ${MAX_ROUNDS} · ${SIDE_CN[side]}
+    <div class="ph">大回合 <b class="remain">${b.round}</b> / ${roundsOf()} · ${SIDE_CN[side]}
       <span class="dim">待行动 ${left} / ${alive.length}</span></div>
     <div class="blist">${mine.map(rowOf).join("")}</div>
     ${detail || (left ? `<div class="note">点上方单位开始行动；每单位每大回合只能行动一次。</div>`
@@ -2103,7 +2300,7 @@ function renderStatusPanel(map, wid) {
     }).join("")}
       </div>
       <div class="rgrid">
-        <div class="rrow"><span>大回合</span><b>${b.round}</b><span class="dim">/ ${MAX_ROUNDS}</span>
+        <div class="rrow"><span>大回合</span><b>${b.round}</b><span class="dim">/ ${roundsOf()}</span>
           <span class="dim">裁决 ${b.log.length} 条</span></div>
         <div class="rrow"><span>VP 总数</span><b>${map.vpCount}</b><span class="dim">格</span>
           <span class="dim">已控制 ${Object.keys(b.lastHolders || {}).length}</span></div>
@@ -2228,7 +2425,7 @@ function renderResult(map, wid, panel) {
       <div class="sumtitle"><span class="mid">${map.id}</span><b>${map.name}</b>
         <span class="proto">${map.prototype}</span></div>
       <div class="summeta">${wChip(wid, true)}<span>${w.summary}</span>
-        <span class="dim">${b.round} 大回合 · ${b.log.length} 条裁决 · 上限 ${MAX_ROUNDS}</span></div>
+        <span class="dim">${b.round} 大回合 · ${b.log.length} 条裁决 · 上限 ${roundsOf()}</span></div>
     </div>
     <div class="winbar${b.winner ? "" : " tie"}">
       <b>${b.winner ? SIDE_CN[b.winner] + " 胜" : "平局"}</b>
@@ -2308,7 +2505,7 @@ function buildParams(map, wid) {
     balance: map.balance.cost,
     battle: mt.battle ? {
       active: mt.phase === "battle" || mt.phase === "result",
-      maxRounds: MAX_ROUNDS,
+      maxRounds: roundsOf(),
       round: mt.battle.round,
       actionOrder: mt.battle.order,
       currentSide: curSide(),
@@ -2622,6 +2819,7 @@ function checkElimination(map, b) {
 
 function startBattle(map) {
   const mt = STATE.match;
+  if (!mt.modeId) lockMode(lastModeId()); // 直接调用（含回归脚本）时兜底：上次/默认模式
   const order = actOrder(map);
   const units = [];
   let seq = 0;
@@ -2762,7 +2960,8 @@ function endSideWindow(map) {
   }
 
   settleVP(map, b);                 // 大回合末结算 VP
-  if (b.round >= MAX_ROUNDS) { finishBattle(map, "大回合达上限 " + MAX_ROUNDS); return; }
+  const cap = roundsOf();
+  if (b.round >= cap) { finishBattle(map, "大回合达上限 " + cap); return; }
   b.round++;
   for (const u of b.units) u.acted = false;
   let j = 0;
@@ -2890,6 +3089,9 @@ window.__LIB = {
   applyWeather, airParams, newMatch, doScoutAction, renderDeploy, resolveParticipants,
   /* 推演（回合制移动与交战） */
   MAX_ROUNDS, ACT_ORDER, SIEGE_MUL, COMMS_PENALTY, LOG_PENALTY,
+  /* 全局模式配置表与读取接口 */
+  MODES, MODE_FIELDS, MODE_CHOICES, modeById, lastModeId, currentMode,
+  modeCfg, roundsOf, setMode, lockMode, openModeModal, pendingModeIdForTest,
   actOrder, startBattle, endSideWindow, afterBattleAction,
   movePointsOf, attackRangeOf, enterCostOf, logisticsOf, attackableOf,
   reachableOf, pathTo, doMove, doAttack, resolveAttack, previewAttack,
