@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>页面不存在 · 返回现代预制地图库</title>
+<meta name="robots" content="noindex">
+<style>
+  html,body{margin:0;height:100%;background:#101419;color:#dde5ee;
+    font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+  .code{font-family:Consolas,monospace;font-size:44px;letter-spacing:2px;color:#d8a53f}
+  p{margin:0;color:#7b8998;font-size:13.5px;line-height:1.7}
+  a{color:#5b9be0;text-decoration:none;border-bottom:1px solid rgba(91,155,224,.4)}
+  a:hover{border-bottom-color:#5b9be0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="code">404</div>
+  <p>这个地址没有对应的页面，正在返回地图库主界面。</p>
+  <p><a href="./index.html">若没有自动跳转，点这里</a></p>
+</div>
+<script>
+/* 静态托管的通用回退：从当前路径逐级向上找 index.html，
+   找不到再退到站点根，最后兜底根目录。站点放在子目录时也能正确回去。 */
+(function () {
+  var seg = location.pathname.split("/").filter(Boolean);
+  var cands = [];
+  for (var i = seg.length; i >= 0; i--) {
+    cands.push((i ? "/" + seg.slice(0, i).join("/") : "") + "/index.html");
+  }
+  cands.push("/index.html");
+  (function next(k) {
+    if (k >= cands.length) { location.replace("/"); return; }
+    fetch(cands[k], { method: "HEAD" })
+      .then(function (r) { r.ok ? location.replace(cands[k] + location.hash) : next(k + 1); })
+      .catch(function () { next(k + 1); });
+  })(0);
+})();
+</script>
+</body>
+</html>

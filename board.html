@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>盐沼走廊 · 三方军推盘面</title>
+<style>
+  :root{
+    --bg:#12161b; --panel:#1a2028; --panel2:#212932; --line:#2c3742;
+    --text:#dde4ec; --dim:#7d8b99; --gold:#d8a53f;
+    --red:#d4574a; --blue:#4b87d4; --green:#4aa87a;
+    --sand:#d9c496; --sandD:#cbb489; --road:#b9a271; --town:#b3765a;
+    --hill:#a89463; --river:#4d7f9e; --ford:#7ba7bd;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text)}
+  body{font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:13px;padding:16px 20px 40px}
+  .wrap{max-width:1400px;margin:0 auto}
+  header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+  h1{font-size:17px;margin:0;font-weight:600;letter-spacing:.5px}
+  h1 small{color:var(--dim);font-weight:400;font-size:12px;margin-left:8px}
+  .stat{display:flex;gap:14px;font-size:11.5px;color:var(--dim);font-family:Consolas,monospace}
+  .stat b{color:var(--text);font-weight:600}
+  .ok{color:#5cc08a}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;margin-bottom:14px}
+  .panel-h{padding:7px 12px;border-bottom:1px solid var(--line);font-size:11.5px;color:var(--dim);letter-spacing:.5px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+  .panel-b{padding:10px 12px}
+
+  .boardbox{background:var(--panel);border:1px solid var(--line);border-radius:6px;margin-bottom:14px;padding:10px 8px 4px}
+  svg.map{display:block;width:100%;height:auto;max-width:1278px;margin:0 auto}
+  .hex{cursor:pointer;transition:none}
+  .hex:hover{filter:brightness(1.12)}
+  .lbl{font-family:Consolas,monospace;font-size:7.4px;fill:rgba(30,22,10,.42);pointer-events:none;user-select:none}
+  .vpnum{font-family:Consolas,monospace;font-weight:700;font-size:11px;fill:#2a1d08;pointer-events:none;user-select:none}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;padding:8px 12px;font-size:11.5px;color:var(--dim);border-top:1px solid var(--line);margin-top:6px}
+  .legend span{display:flex;align-items:center;gap:5px}
+  .sw{width:13px;height:13px;border-radius:2px;border:1px solid rgba(0,0,0,.35);display:inline-block}
+  .sw.line{height:4px;border-radius:2px;border:none}
+
+  table{width:100%;border-collapse:collapse;font-size:11.5px;font-family:Consolas,monospace}
+  th{color:var(--dim);font-weight:500;text-align:right;padding:4px 8px;border-bottom:1px solid var(--line);font-size:10.5px;white-space:nowrap;position:sticky;top:0;background:var(--panel2);z-index:2}
+  td{padding:3px 8px;text-align:right;border-bottom:1px solid #21282f;white-space:nowrap}
+  th:first-child,td:first-child,th:nth-child(2),td:nth-child(2),th:nth-child(3),td:nth-child(3){text-align:left}
+  tbody tr:hover{background:#232c36}
+  .tag{display:inline-block;padding:0 5px;border-radius:3px;font-size:10px;line-height:15px}
+  .t-base{background:#242f3a;color:#9aabbb}
+  .t-road{background:#3a3524;color:#c8b077}
+  .t-town{background:#3a2822;color:#dd9b7d}
+  .t-hill{background:#33301f;color:#c3b276}
+  .t-river{background:#1d3038;color:#7fb6cf}
+  .t-ford{background:#25353f;color:#8fc4d8}
+  .sp-red{color:var(--red);font-weight:600}
+  .sp-blue{color:var(--blue);font-weight:600}
+  .sp-green{color:var(--green);font-weight:600}
+  .vpcell{color:var(--gold);font-weight:600}
+
+  .scroll{max-height:420px;overflow:auto}
+  .btns{display:flex;gap:6px;flex-wrap:wrap}
+  button{font-family:inherit;font-size:11.5px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:4px 10px;cursor:pointer}
+  button:hover{border-color:#43525f;background:#27313b}
+  button.on{background:#2f3a46;border-color:#4d5f70;color:#fff}
+  .note{font-size:11px;color:var(--dim);line-height:1.6;margin-top:8px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:1000px){.two{grid-template-columns:1fr}}
+  .kv{font-family:Consolas,monospace;font-size:11.5px;color:var(--dim);line-height:1.8}
+  .kv b{color:var(--text)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>盐沼走廊 <small>三方军推盘面 · 20×12 六角格 · pointy-top / odd-r offset</small></h1>
+    <div class="stat">
+      <span>格数 <b>240</b></span>
+      <span>VP <b>7</b></span>
+      <span>距离极差 <b>0.0%</b> <span class="ok">✓ 达标</span></span>
+    </div>
+  </header>
+
+  <div class="boardbox">
+    <svg class="map" id="map" viewBox="0 0 1278.3 666.0"></svg>
+    <div class="legend">
+      <span><i class="sw" style="background:var(--sand)"></i>沙漠 · 1</span>
+      <span><i class="sw line" style="background:var(--road)"></i>道路 · 0.5</span>
+      <span><i class="sw" style="background:var(--town)"></i>城镇 · 1</span>
+      <span><i class="sw" style="background:var(--hill)"></i>高地 · 2</span>
+      <span><i class="sw" style="background:var(--river)"></i>河道 · 禁行</span>
+      <span><i class="sw" style="background:var(--ford)"></i>渡口 · 2</span>
+      <span><i class="sw" style="background:var(--gold)"></i>VP 公共胜利点</span>
+      <span style="color:var(--blue)">■ 蓝方出生区</span>
+      <span style="color:var(--red)">■ 红方出生区</span>
+      <span style="color:var(--green)">■ 绿方出生区</span>
+    </div>
+  </div>
+
+  <div class="two">
+    <div class="panel">
+      <div class="panel-h">三方到 VP 距离矩阵<span>单位：六角步</span></div>
+      <div class="panel-b" style="padding:0">
+        <table id="mtx"></table>
+      </div>
+      <div class="panel-b" style="border-top:1px solid var(--line)">
+        <div class="kv" id="mbal"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="panel-h">出生区与咽喉</div>
+      <div class="panel-b">
+        <div class="kv" id="spawninfo"></div>
+        <div class="note" id="throatnote"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-h">
+      <span>动态区域清单 · <span id="rowcount">240</span> 行</span>
+      <div class="btns" id="filters">
+        <button data-f="all" class="on">全部</button>
+        <button data-f="vp">仅 VP</button>
+        <button data-f="spawn">仅出生区</button>
+        <button data-f="road">道路/渡口</button>
+        <button data-f="river">河道</button>
+        <button data-f="highland">高地</button>
+        <button data-f="town">城镇</button>
+        <button id="dl">下载 JSON</button>
+      </div>
+    </div>
+    <div class="scroll">
+      <table id="tbl">
+        <thead><tr>
+          <th>坐标ID</th><th>col,row</th><th>cube(q,r)</th><th>地形</th><th>可通行</th><th>移动力</th><th>VP</th><th>出生区</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const BOARD = {"meta":{"cols":20,"rows":12,"layout":"odd-r offset","orientation":"pointy-top","totalCells":240,"vpCount":7,"balance":{"sums":{"blue":44,"red":44,"green":44},"near":{"blue":3,"red":3,"green":3},"spread":0,"ratio":0,"tolerance":0.1,"pass":true}},"spawns":{"blue":{"zone":"北","hq":"J02","deploy":["I02","K02","J03"]},"red":{"zone":"南","hq":"L12","deploy":["K12","M12","L11"]},"green":{"zone":"东","hq":"S07","deploy":["S06","S08","T07"]}},"matrix":[{"id":"H04","name":"盐井镇","type":"城镇","blue":3,"red":8,"green":12},{"id":"P04","name":"三岔口","type":"交通枢纽","blue":7,"red":8,"green":4},{"id":"J05","name":"西脊高地","type":"高地","blue":3,"red":7,"green":10},{"id":"N06","name":"十字街","type":"交通枢纽","blue":6,"red":6,"green":5},{"id":"P06","name":"东桥头","type":"交通枢纽","blue":8,"red":7,"green":3},{"id":"P09","name":"南脊高地","type":"高地","blue":9,"red":5,"green":4},{"id":"N10","name":"南关镇","type":"城镇","blue":8,"red":3,"green":6}],"cells":[{"id":"A01","col":0,"row":0,"cube":{"x":0,"z":0,"y":0},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"B01","col":1,"row":0,"cube":{"x":1,"z":0,"y":-1},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"C01","col":2,"row":0,"cube":{"x":2,"z":0,"y":-2},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"D01","col":3,"row":0,"cube":{"x":3,"z":0,"y":-3},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"E01","col":4,"row":0,"cube":{"x":4,"z":0,"y":-4},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"F01","col":5,"row":0,"cube":{"x":5,"z":0,"y":-5},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"G01","col":6,"row":0,"cube":{"x":6,"z":0,"y":-6},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"H01","col":7,"row":0,"cube":{"x":7,"z":0,"y":-7},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"I01","col":8,"row":0,"cube":{"x":8,"z":0,"y":-8},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"J01","col":9,"row":0,"cube":{"x":9,"z":0,"y":-9},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"K01","col":10,"row":0,"cube":{"x":10,"z":0,"y":-10},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"L01","col":11,"row":0,"cube":{"x":11,"z":0,"y":-11},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"M01","col":12,"row":0,"cube":{"x":12,"z":0,"y":-12},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"N01","col":13,"row":0,"cube":{"x":13,"z":0,"y":-13},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"O01","col":14,"row":0,"cube":{"x":14,"z":0,"y":-14},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"P01","col":15,"row":0,"cube":{"x":15,"z":0,"y":-15},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"Q01","col":16,"row":0,"cube":{"x":16,"z":0,"y":-16},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"R01","col":17,"row":0,"cube":{"x":17,"z":0,"y":-17},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"S01","col":18,"row":0,"cube":{"x":18,"z":0,"y":-18},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"T01","col":19,"row":0,"cube":{"x":19,"z":0,"y":-19},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"A02","col":0,"row":1,"cube":{"x":0,"z":1,"y":-1},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"B02","col":1,"row":1,"cube":{"x":1,"z":1,"y":-2},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"C02","col":2,"row":1,"cube":{"x":2,"z":1,"y":-3},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"D02","col":3,"row":1,"cube":{"x":3,"z":1,"y":-4},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"E02","col":4,"row":1,"cube":{"x":4,"z":1,"y":-5},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"F02","col":5,"row":1,"cube":{"x":5,"z":1,"y":-6},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"G02","col":6,"row":1,"cube":{"x":6,"z":1,"y":-7},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"H02","col":7,"row":1,"cube":{"x":7,"z":1,"y":-8},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"I02","col":8,"row":1,"cube":{"x":8,"z":1,"y":-9},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":"blue","role":"DEPLOY"},{"id":"J02","col":9,"row":1,"cube":{"x":9,"z":1,"y":-10},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":"blue","role":"HQ"},{"id":"K02","col":10,"row":1,"cube":{"x":10,"z":1,"y":-11},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":"blue","role":"DEPLOY"},{"id":"L02","col":11,"row":1,"cube":{"x":11,"z":1,"y":-12},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"M02","col":12,"row":1,"cube":{"x":12,"z":1,"y":-13},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"N02","col":13,"row":1,"cube":{"x":13,"z":1,"y":-14},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"O02","col":14,"row":1,"cube":{"x":14,"z":1,"y":-15},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"P02","col":15,"row":1,"cube":{"x":15,"z":1,"y":-16},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"Q02","col":16,"row":1,"cube":{"x":16,"z":1,"y":-17},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"R02","col":17,"row":1,"cube":{"x":17,"z":1,"y":-18},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"S02","col":18,"row":1,"cube":{"x":18,"z":1,"y":-19},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"T02","col":19,"row":1,"cube":{"x":19,"z":1,"y":-20},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"A03","col":0,"row":2,"cube":{"x":-1,"z":2,"y":-1},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"B03","col":1,"row":2,"cube":{"x":0,"z":2,"y":-2},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"C03","col":2,"row":2,"cube":{"x":1,"z":2,"y":-3},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"D03","col":3,"row":2,"cube":{"x":2,"z":2,"y":-4},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"E03","col":4,"row":2,"cube":{"x":3,"z":2,"y":-5},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"F03","col":5,"row":2,"cube":{"x":4,"z":2,"y":-6},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"G03","col":6,"row":2,"cube":{"x":5,"z":2,"y":-7},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"H03","col":7,"row":2,"cube":{"x":6,"z":2,"y":-8},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"I03","col":8,"row":2,"cube":{"x":7,"z":2,"y":-9},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"J03","col":9,"row":2,"cube":{"x":8,"z":2,"y":-10},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":"blue","role":"DEPLOY"},{"id":"K03","col":10,"row":2,"cube":{"x":9,"z":2,"y":-11},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"L03","col":11,"row":2,"cube":{"x":10,"z":2,"y":-12},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"M03","col":12,"row":2,"cube":{"x":11,"z":2,"y":-13},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"N03","col":13,"row":2,"cube":{"x":12,"z":2,"y":-14},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"O03","col":14,"row":2,"cube":{"x":13,"z":2,"y":-15},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"P03","col":15,"row":2,"cube":{"x":14,"z":2,"y":-16},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"Q03","col":16,"row":2,"cube":{"x":15,"z":2,"y":-17},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"R03","col":17,"row":2,"cube":{"x":16,"z":2,"y":-18},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"S03","col":18,"row":2,"cube":{"x":17,"z":2,"y":-19},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"T03","col":19,"row":2,"cube":{"x":18,"z":2,"y":-20},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"A04","col":0,"row":3,"cube":{"x":-1,"z":3,"y":-2},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"B04","col":1,"row":3,"cube":{"x":0,"z":3,"y":-3},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"C04","col":2,"row":3,"cube":{"x":1,"z":3,"y":-4},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"D04","col":3,"row":3,"cube":{"x":2,"z":3,"y":-5},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"E04","col":4,"row":3,"cube":{"x":3,"z":3,"y":-6},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"F04","col":5,"row":3,"cube":{"x":4,"z":3,"y":-7},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"G04","col":6,"row":3,"cube":{"x":5,"z":3,"y":-8},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"H04","col":7,"row":3,"cube":{"x":6,"z":3,"y":-9},"terrain":"town","passable":true,"moveCost":1,"isVP":true,"vpType":"城镇","vpName":"盐井镇","vpIndex":1,"spawn":null,"role":null},{"id":"I04","col":8,"row":3,"cube":{"x":7,"z":3,"y":-10},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"J04","col":9,"row":3,"cube":{"x":8,"z":3,"y":-11},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"K04","col":10,"row":3,"cube":{"x":9,"z":3,"y":-12},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"L04","col":11,"row":3,"cube":{"x":10,"z":3,"y":-13},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"M04","col":12,"row":3,"cube":{"x":11,"z":3,"y":-14},"terrain":"town","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"N04","col":13,"row":3,"cube":{"x":12,"z":3,"y":-15},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"O04","col":14,"row":3,"cube":{"x":13,"z":3,"y":-16},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"P04","col":15,"row":3,"cube":{"x":14,"z":3,"y":-17},"terrain":"road","passable":true,"moveCost":0.5,"isVP":true,"vpType":"交通枢纽","vpName":"三岔口","vpIndex":2,"spawn":null,"role":null},{"id":"Q04","col":16,"row":3,"cube":{"x":15,"z":3,"y":-18},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"R04","col":17,"row":3,"cube":{"x":16,"z":3,"y":-19},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"S04","col":18,"row":3,"cube":{"x":17,"z":3,"y":-20},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"T04","col":19,"row":3,"cube":{"x":18,"z":3,"y":-21},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"A05","col":0,"row":4,"cube":{"x":-2,"z":4,"y":-2},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"B05","col":1,"row":4,"cube":{"x":-1,"z":4,"y":-3},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"C05","col":2,"row":4,"cube":{"x":0,"z":4,"y":-4},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"D05","col":3,"row":4,"cube":{"x":1,"z":4,"y":-5},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"E05","col":4,"row":4,"cube":{"x":2,"z":4,"y":-6},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"F05","col":5,"row":4,"cube":{"x":3,"z":4,"y":-7},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"G05","col":6,"row":4,"cube":{"x":4,"z":4,"y":-8},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"H05","col":7,"row":4,"cube":{"x":5,"z":4,"y":-9},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"I05","col":8,"row":4,"cube":{"x":6,"z":4,"y":-10},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"J05","col":9,"row":4,"cube":{"x":7,"z":4,"y":-11},"terrain":"highland","passable":true,"moveCost":2,"isVP":true,"vpType":"高地","vpName":"西脊高地","vpIndex":3,"spawn":null,"role":null},{"id":"K05","col":10,"row":4,"cube":{"x":8,"z":4,"y":-12},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"L05","col":11,"row":4,"cube":{"x":9,"z":4,"y":-13},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"M05","col":12,"row":4,"cube":{"x":10,"z":4,"y":-14},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"N05","col":13,"row":4,"cube":{"x":11,"z":4,"y":-15},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"O05","col":14,"row":4,"cube":{"x":12,"z":4,"y":-16},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"P05","col":15,"row":4,"cube":{"x":13,"z":4,"y":-17},"terrain":"town","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"Q05","col":16,"row":4,"cube":{"x":14,"z":4,"y":-18},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"R05","col":17,"row":4,"cube":{"x":15,"z":4,"y":-19},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"S05","col":18,"row":4,"cube":{"x":16,"z":4,"y":-20},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"T05","col":19,"row":4,"cube":{"x":17,"z":4,"y":-21},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"A06","col":0,"row":5,"cube":{"x":-2,"z":5,"y":-3},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"B06","col":1,"row":5,"cube":{"x":-1,"z":5,"y":-4},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"C06","col":2,"row":5,"cube":{"x":0,"z":5,"y":-5},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"D06","col":3,"row":5,"cube":{"x":1,"z":5,"y":-6},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"E06","col":4,"row":5,"cube":{"x":2,"z":5,"y":-7},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"F06","col":5,"row":5,"cube":{"x":3,"z":5,"y":-8},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"G06","col":6,"row":5,"cube":{"x":4,"z":5,"y":-9},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"H06","col":7,"row":5,"cube":{"x":5,"z":5,"y":-10},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"I06","col":8,"row":5,"cube":{"x":6,"z":5,"y":-11},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"J06","col":9,"row":5,"cube":{"x":7,"z":5,"y":-12},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"K06","col":10,"row":5,"cube":{"x":8,"z":5,"y":-13},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"L06","col":11,"row":5,"cube":{"x":9,"z":5,"y":-14},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"M06","col":12,"row":5,"cube":{"x":10,"z":5,"y":-15},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"N06","col":13,"row":5,"cube":{"x":11,"z":5,"y":-16},"terrain":"road","passable":true,"moveCost":0.5,"isVP":true,"vpType":"交通枢纽","vpName":"十字街","vpIndex":4,"spawn":null,"role":null},{"id":"O06","col":14,"row":5,"cube":{"x":12,"z":5,"y":-17},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"P06","col":15,"row":5,"cube":{"x":13,"z":5,"y":-18},"terrain":"road","passable":true,"moveCost":0.5,"isVP":true,"vpType":"交通枢纽","vpName":"东桥头","vpIndex":5,"spawn":null,"role":null},{"id":"Q06","col":16,"row":5,"cube":{"x":14,"z":5,"y":-19},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"R06","col":17,"row":5,"cube":{"x":15,"z":5,"y":-20},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"S06","col":18,"row":5,"cube":{"x":16,"z":5,"y":-21},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":"green","role":"DEPLOY"},{"id":"T06","col":19,"row":5,"cube":{"x":17,"z":5,"y":-22},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"A07","col":0,"row":6,"cube":{"x":-3,"z":6,"y":-3},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"B07","col":1,"row":6,"cube":{"x":-2,"z":6,"y":-4},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"C07","col":2,"row":6,"cube":{"x":-1,"z":6,"y":-5},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"D07","col":3,"row":6,"cube":{"x":0,"z":6,"y":-6},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"E07","col":4,"row":6,"cube":{"x":1,"z":6,"y":-7},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"F07","col":5,"row":6,"cube":{"x":2,"z":6,"y":-8},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"G07","col":6,"row":6,"cube":{"x":3,"z":6,"y":-9},"terrain":"ford","passable":true,"moveCost":2,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"H07","col":7,"row":6,"cube":{"x":4,"z":6,"y":-10},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"I07","col":8,"row":6,"cube":{"x":5,"z":6,"y":-11},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"J07","col":9,"row":6,"cube":{"x":6,"z":6,"y":-12},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"K07","col":10,"row":6,"cube":{"x":7,"z":6,"y":-13},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"L07","col":11,"row":6,"cube":{"x":8,"z":6,"y":-14},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"M07","col":12,"row":6,"cube":{"x":9,"z":6,"y":-15},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"N07","col":13,"row":6,"cube":{"x":10,"z":6,"y":-16},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"O07","col":14,"row":6,"cube":{"x":11,"z":6,"y":-17},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"P07","col":15,"row":6,"cube":{"x":12,"z":6,"y":-18},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"Q07","col":16,"row":6,"cube":{"x":13,"z":6,"y":-19},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"R07","col":17,"row":6,"cube":{"x":14,"z":6,"y":-20},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"S07","col":18,"row":6,"cube":{"x":15,"z":6,"y":-21},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":"green","role":"HQ"},{"id":"T07","col":19,"row":6,"cube":{"x":16,"z":6,"y":-22},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":"green","role":"DEPLOY"},{"id":"A08","col":0,"row":7,"cube":{"x":-3,"z":7,"y":-4},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"B08","col":1,"row":7,"cube":{"x":-2,"z":7,"y":-5},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"C08","col":2,"row":7,"cube":{"x":-1,"z":7,"y":-6},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"D08","col":3,"row":7,"cube":{"x":0,"z":7,"y":-7},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"E08","col":4,"row":7,"cube":{"x":1,"z":7,"y":-8},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"F08","col":5,"row":7,"cube":{"x":2,"z":7,"y":-9},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"G08","col":6,"row":7,"cube":{"x":3,"z":7,"y":-10},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"H08","col":7,"row":7,"cube":{"x":4,"z":7,"y":-11},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"I08","col":8,"row":7,"cube":{"x":5,"z":7,"y":-12},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"J08","col":9,"row":7,"cube":{"x":6,"z":7,"y":-13},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"K08","col":10,"row":7,"cube":{"x":7,"z":7,"y":-14},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"L08","col":11,"row":7,"cube":{"x":8,"z":7,"y":-15},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"M08","col":12,"row":7,"cube":{"x":9,"z":7,"y":-16},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"N08","col":13,"row":7,"cube":{"x":10,"z":7,"y":-17},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"O08","col":14,"row":7,"cube":{"x":11,"z":7,"y":-18},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"P08","col":15,"row":7,"cube":{"x":12,"z":7,"y":-19},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"Q08","col":16,"row":7,"cube":{"x":13,"z":7,"y":-20},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"R08","col":17,"row":7,"cube":{"x":14,"z":7,"y":-21},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"S08","col":18,"row":7,"cube":{"x":15,"z":7,"y":-22},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":"green","role":"DEPLOY"},{"id":"T08","col":19,"row":7,"cube":{"x":16,"z":7,"y":-23},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"A09","col":0,"row":8,"cube":{"x":-4,"z":8,"y":-4},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"B09","col":1,"row":8,"cube":{"x":-3,"z":8,"y":-5},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"C09","col":2,"row":8,"cube":{"x":-2,"z":8,"y":-6},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"D09","col":3,"row":8,"cube":{"x":-1,"z":8,"y":-7},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"E09","col":4,"row":8,"cube":{"x":0,"z":8,"y":-8},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"F09","col":5,"row":8,"cube":{"x":1,"z":8,"y":-9},"terrain":"highland","passable":true,"moveCost":2,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"G09","col":6,"row":8,"cube":{"x":2,"z":8,"y":-10},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"H09","col":7,"row":8,"cube":{"x":3,"z":8,"y":-11},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"I09","col":8,"row":8,"cube":{"x":4,"z":8,"y":-12},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"J09","col":9,"row":8,"cube":{"x":5,"z":8,"y":-13},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"K09","col":10,"row":8,"cube":{"x":6,"z":8,"y":-14},"terrain":"highland","passable":true,"moveCost":2,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"L09","col":11,"row":8,"cube":{"x":7,"z":8,"y":-15},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"M09","col":12,"row":8,"cube":{"x":8,"z":8,"y":-16},"terrain":"river","passable":false,"moveCost":null,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"N09","col":13,"row":8,"cube":{"x":9,"z":8,"y":-17},"terrain":"ford","passable":true,"moveCost":2,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"O09","col":14,"row":8,"cube":{"x":10,"z":8,"y":-18},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"P09","col":15,"row":8,"cube":{"x":11,"z":8,"y":-19},"terrain":"highland","passable":true,"moveCost":2,"isVP":true,"vpType":"高地","vpName":"南脊高地","vpIndex":6,"spawn":null,"role":null},{"id":"Q09","col":16,"row":8,"cube":{"x":12,"z":8,"y":-20},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"R09","col":17,"row":8,"cube":{"x":13,"z":8,"y":-21},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"S09","col":18,"row":8,"cube":{"x":14,"z":8,"y":-22},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"T09","col":19,"row":8,"cube":{"x":15,"z":8,"y":-23},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"A10","col":0,"row":9,"cube":{"x":-4,"z":9,"y":-5},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"B10","col":1,"row":9,"cube":{"x":-3,"z":9,"y":-6},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"C10","col":2,"row":9,"cube":{"x":-2,"z":9,"y":-7},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"D10","col":3,"row":9,"cube":{"x":-1,"z":9,"y":-8},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"E10","col":4,"row":9,"cube":{"x":0,"z":9,"y":-9},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"F10","col":5,"row":9,"cube":{"x":1,"z":9,"y":-10},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"G10","col":6,"row":9,"cube":{"x":2,"z":9,"y":-11},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"H10","col":7,"row":9,"cube":{"x":3,"z":9,"y":-12},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"I10","col":8,"row":9,"cube":{"x":4,"z":9,"y":-13},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"J10","col":9,"row":9,"cube":{"x":5,"z":9,"y":-14},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"K10","col":10,"row":9,"cube":{"x":6,"z":9,"y":-15},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"L10","col":11,"row":9,"cube":{"x":7,"z":9,"y":-16},"terrain":"town","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"M10","col":12,"row":9,"cube":{"x":8,"z":9,"y":-17},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"N10","col":13,"row":9,"cube":{"x":9,"z":9,"y":-18},"terrain":"town","passable":true,"moveCost":1,"isVP":true,"vpType":"城镇","vpName":"南关镇","vpIndex":7,"spawn":null,"role":null},{"id":"O10","col":14,"row":9,"cube":{"x":10,"z":9,"y":-19},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"P10","col":15,"row":9,"cube":{"x":11,"z":9,"y":-20},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"Q10","col":16,"row":9,"cube":{"x":12,"z":9,"y":-21},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"R10","col":17,"row":9,"cube":{"x":13,"z":9,"y":-22},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"S10","col":18,"row":9,"cube":{"x":14,"z":9,"y":-23},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"T10","col":19,"row":9,"cube":{"x":15,"z":9,"y":-24},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"A11","col":0,"row":10,"cube":{"x":-5,"z":10,"y":-5},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"B11","col":1,"row":10,"cube":{"x":-4,"z":10,"y":-6},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"C11","col":2,"row":10,"cube":{"x":-3,"z":10,"y":-7},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"D11","col":3,"row":10,"cube":{"x":-2,"z":10,"y":-8},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"E11","col":4,"row":10,"cube":{"x":-1,"z":10,"y":-9},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"F11","col":5,"row":10,"cube":{"x":0,"z":10,"y":-10},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"G11","col":6,"row":10,"cube":{"x":1,"z":10,"y":-11},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"H11","col":7,"row":10,"cube":{"x":2,"z":10,"y":-12},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"I11","col":8,"row":10,"cube":{"x":3,"z":10,"y":-13},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"J11","col":9,"row":10,"cube":{"x":4,"z":10,"y":-14},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"K11","col":10,"row":10,"cube":{"x":5,"z":10,"y":-15},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"L11","col":11,"row":10,"cube":{"x":6,"z":10,"y":-16},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":"red","role":"DEPLOY"},{"id":"M11","col":12,"row":10,"cube":{"x":7,"z":10,"y":-17},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"N11","col":13,"row":10,"cube":{"x":8,"z":10,"y":-18},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"O11","col":14,"row":10,"cube":{"x":9,"z":10,"y":-19},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"P11","col":15,"row":10,"cube":{"x":10,"z":10,"y":-20},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"Q11","col":16,"row":10,"cube":{"x":11,"z":10,"y":-21},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"R11","col":17,"row":10,"cube":{"x":12,"z":10,"y":-22},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"S11","col":18,"row":10,"cube":{"x":13,"z":10,"y":-23},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"T11","col":19,"row":10,"cube":{"x":14,"z":10,"y":-24},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"A12","col":0,"row":11,"cube":{"x":-5,"z":11,"y":-6},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"B12","col":1,"row":11,"cube":{"x":-4,"z":11,"y":-7},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"C12","col":2,"row":11,"cube":{"x":-3,"z":11,"y":-8},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"D12","col":3,"row":11,"cube":{"x":-2,"z":11,"y":-9},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"E12","col":4,"row":11,"cube":{"x":-1,"z":11,"y":-10},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"F12","col":5,"row":11,"cube":{"x":0,"z":11,"y":-11},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"G12","col":6,"row":11,"cube":{"x":1,"z":11,"y":-12},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"H12","col":7,"row":11,"cube":{"x":2,"z":11,"y":-13},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"I12","col":8,"row":11,"cube":{"x":3,"z":11,"y":-14},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"J12","col":9,"row":11,"cube":{"x":4,"z":11,"y":-15},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"K12","col":10,"row":11,"cube":{"x":5,"z":11,"y":-16},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":"red","role":"DEPLOY"},{"id":"L12","col":11,"row":11,"cube":{"x":6,"z":11,"y":-17},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":"red","role":"HQ"},{"id":"M12","col":12,"row":11,"cube":{"x":7,"z":11,"y":-18},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":"red","role":"DEPLOY"},{"id":"N12","col":13,"row":11,"cube":{"x":8,"z":11,"y":-19},"terrain":"road","passable":true,"moveCost":0.5,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"O12","col":14,"row":11,"cube":{"x":9,"z":11,"y":-20},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"P12","col":15,"row":11,"cube":{"x":10,"z":11,"y":-21},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"Q12","col":16,"row":11,"cube":{"x":11,"z":11,"y":-22},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"R12","col":17,"row":11,"cube":{"x":12,"z":11,"y":-23},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"S12","col":18,"row":11,"cube":{"x":13,"z":11,"y":-24},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null},{"id":"T12","col":19,"row":11,"cube":{"x":14,"z":11,"y":-25},"terrain":"desert","passable":true,"moveCost":1,"isVP":false,"vpType":null,"vpName":null,"vpIndex":null,"spawn":null,"role":null}]};
+const R = 36, SQ3 = Math.sqrt(3);
+const COLS = BOARD.meta.cols, ROWS = BOARD.meta.rows;
+
+const TERRAIN_CN = { desert:"沙漠", road:"道路", town:"城镇", highland:"高地", river:"河道", ford:"渡口" };
+const TERRAIN_FILL = { desert:"var(--sand)", road:"var(--sandD)", town:"var(--town)", highland:"var(--hill)", river:"var(--river)", ford:"var(--ford)" };
+const TERRAIN_TAG = { desert:"t-base", road:"t-road", town:"t-town", highland:"t-hill", river:"t-river", ford:"t-ford" };
+const SIDE_CN = { blue:"蓝方", red:"红方", green:"绿方" };
+const SIDE_COLOR = { blue:"#4b87d4", red:"#d4574a", green:"#4aa87a" };
+
+const cx = (c, r) => SQ3 * R * (c + 0.5 * (r & 1)) + SQ3 * R / 2;
+const cy = (c, r) => 1.5 * R * r + R;
+function hexPts(x, y, rad) {
+  const p = [];
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 180 * (60 * i + 30);
+    p.push((x + rad * Math.cos(a)).toFixed(2) + "," + (y + rad * Math.sin(a)).toFixed(2));
+  }
+  return p.join(" ");
+}
+const byId = new Map(BOARD.cells.map(c => [c.id, c]));
+const key = (c, r) => r * COLS + c;
+const at = (c, r) => (c >= 0 && c < COLS && r >= 0 && r < ROWS) ? BOARD.cells[key(c, r)] : null;
+function nbrs(cell) {
+  const out = [];
+  for (let dc = -1; dc <= 1; dc++) for (let dr = -1; dr <= 1; dr++) {
+    if (!dc && !dr) continue;
+    const n = at(cell.col + dc, cell.row + dr);
+    if (!n) continue;
+    const A = cell.cube, B = n.cube;
+    if ((Math.abs(A.x-B.x) + Math.abs(A.y-B.y) + Math.abs(A.z-B.z)) / 2 === 1) out.push(n);
+  }
+  return out;
+}
+
+const svg = document.getElementById("map");
+const NS = "http://www.w3.org/2000/svg";
+let out = "";
+
+/* 1. 底色 */
+for (const cell of BOARD.cells) {
+  const x = cx(cell.col, cell.row), y = cy(cell.col, cell.row);
+  out += '<polygon class="hex" points="' + hexPts(x, y, R - 0.6) + '" fill="' + TERRAIN_FILL[cell.terrain] +
+         '" stroke="rgba(60,44,20,.30)" stroke-width="0.9" data-id="' + cell.id + '"><title>' +
+         cell.id + " · " + TERRAIN_CN[cell.terrain] + (cell.isVP ? " · VP" + cell.vpIndex + " " + cell.vpName : "") +
+         (cell.spawn ? " · " + SIDE_CN[cell.spawn] + (cell.role === "HQ" ? "指挥部" : "部署格") : "") +
+         "</title></polygon>";
+}
+
+/* 2. 河道连通带 */
+const isWater = (c) => c.terrain === "river" || c.terrain === "ford";
+for (const cell of BOARD.cells) {
+  if (!isWater(cell)) continue;
+  const x = cx(cell.col, cell.row), y = cy(cell.col, cell.row);
+  for (const n of nbrs(cell)) {
+    if (!isWater(n) || key(n.col, n.row) <= key(cell.col, cell.row)) continue;
+    out += '<line x1="' + x + '" y1="' + y + '" x2="' + cx(n.col, n.row) + '" y2="' + cy(n.col, n.row) +
+           '" stroke="var(--river)" stroke-width="' + (R * 1.32) + '" stroke-linecap="round"/>';
+  }
+}
+/* 河道格重绘在上层，保持边界清晰 */
+for (const cell of BOARD.cells) {
+  if (!isWater(cell)) continue;
+  const x = cx(cell.col, cell.row), y = cy(cell.col, cell.row);
+  out += '<polygon points="' + hexPts(x, y, R - 0.6) + '" fill="none" stroke="rgba(20,50,66,.55)" stroke-width="1"/>';
+}
+
+/* 3. 道路 */
+const isRoad = (c) => c.terrain === "road" || c.terrain === "town" || c.terrain === "ford";
+for (const cell of BOARD.cells) {
+  if (!isRoad(cell)) continue;
+  const x = cx(cell.col, cell.row), y = cy(cell.col, cell.row);
+  for (const n of nbrs(cell)) {
+    if (!isRoad(n) || key(n.col, n.row) <= key(cell.col, cell.row)) continue;
+    out += '<line x1="' + x + '" y1="' + y + '" x2="' + cx(n.col, n.row) + '" y2="' + cy(n.col, n.row) +
+           '" stroke="#8a7148" stroke-width="5.2" stroke-linecap="round" opacity=".92"/>' +
+           '<line x1="' + x + '" y1="' + y + '" x2="' + cx(n.col, n.row) + '" y2="' + cy(n.col, n.row) +
+           '" stroke="#e2cf9d" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="4 5" opacity=".85"/>';
+  }
+}
+
+/* 4. 地形符号 */
+for (const cell of BOARD.cells) {
+  const x = cx(cell.col, cell.row), y = cy(cell.col, cell.row);
+  if (cell.terrain === "town") {
+    out += '<rect x="' + (x-7) + '" y="' + (y-6) + '" width="14" height="12" rx="1.5" fill="#f0e2cd" stroke="#6b4030" stroke-width="1.2"/>' +
+           '<rect x="' + (x-2.5) + '" y="' + (y+0.5) + '" width="5" height="5.5" fill="#6b4030"/>';
+  } else if (cell.terrain === "highland") {
+    out += '<path d="M' + (x-9) + " " + (y+5) + " L" + (x-3) + " " + (y-4) + " L" + (x+3) + " " + (y+2) +
+           " L" + (x+6) + " " + (y-1) + " L" + (x+10) + " " + (y+5) + ' Z" fill="rgba(70,55,20,.30)" stroke="rgba(60,46,16,.55)" stroke-width="1"/>' +
+           '<path d="M' + (x-11) + " " + (y+7) + " Q" + x + " " + (y+3) + " " + (x+11) + " " + (y+7) +
+           '" fill="none" stroke="rgba(60,46,16,.35)" stroke-width="1"/>';
+  } else if (cell.terrain === "ford") {
+    out += '<rect x="' + (x-9) + '" y="' + (y-3.5) + '" width="18" height="7" rx="1" fill="#c9a878" stroke="#5d4a2c" stroke-width="1.1"/>' +
+           '<line x1="' + (x-9) + '" y1="' + y + '" x2="' + (x+9) + '" y2="' + y + '" stroke="#5d4a2c" stroke-width="0.9"/>';
+  }
+}
+
+/* 5. 出生区 */
+for (const cell of BOARD.cells) {
+  if (!cell.spawn) continue;
+  const x = cx(cell.col, cell.row), y = cy(cell.col, cell.row);
+  const col = SIDE_COLOR[cell.spawn];
+  if (cell.role === "HQ") {
+    out += '<polygon points="' + hexPts(x, y, R-2.2) + '" fill="' + col + '" fill-opacity=".30" stroke="' + col + '" stroke-width="2.8"/>';
+    out += '<path d="M' + x + ' ' + (y-9) + ' L' + (x+2.9) + ' ' + (y-2.8) + ' L' + (x+9) + ' ' + (y-1.6) +
+           ' L' + (x+4.2) + ' ' + (y+2.6) + ' L' + (x+5.6) + ' ' + (y+8.4) + ' L' + x + ' ' + (y+5) +
+           ' L' + (x-5.6) + ' ' + (y+8.4) + ' L' + (x-4.2) + ' ' + (y+2.6) + ' L' + (x-9) + ' ' + (y-1.6) +
+           ' L' + (x-2.9) + ' ' + (y-2.8) + ' Z" fill="' + col + '" stroke="#0d1218" stroke-width="1.1"/>';
+  } else {
+    out += '<polygon points="' + hexPts(x, y, R-2.2) + '" fill="' + col + '" fill-opacity=".18" stroke="' + col +
+           '" stroke-width="1.6" stroke-dasharray="5 4"/>';
+    out += '<circle cx="' + x + '" cy="' + (y+1) + '" r="3.4" fill="' + col + '" stroke="#0d1218" stroke-width="0.9"/>';
+  }
+}
+
+/* 6. VP */
+for (const cell of BOARD.cells) {
+  if (!cell.isVP) continue;
+  const x = cx(cell.col, cell.row), y = cy(cell.col, cell.row);
+  out += '<circle cx="' + x + '" cy="' + (y-1) + '" r="8.2" fill="#f7e9c4" stroke="#8a6a20" stroke-width="2"/>' +
+         '<text class="vpnum" x="' + x + '" y="' + (y+2.6) + '" text-anchor="middle">' + cell.vpIndex + '</text>';
+}
+
+/* 7. 坐标 */
+for (const cell of BOARD.cells) {
+  const x = cx(cell.col, cell.row), y = cy(cell.col, cell.row);
+  const dy = cell.isVP || cell.spawn ? 13 : 13;
+  out += '<text class="lbl" x="' + x + '" y="' + (y + dy) + '" text-anchor="middle">' + cell.id + '</text>';
+}
+
+svg.innerHTML = out;
+
+/* ---- 距离矩阵 ---- */
+const rows = BOARD.matrix;
+let m = '<thead><tr><th>VP</th><th>名称</th><th>类型</th><th>蓝</th><th>红</th><th>绿</th></tr></thead><tbody>';
+for (const r of rows) {
+  const min = Math.min(r.blue, r.red, r.green);
+  const cc = (v, side) => '<td' + (v === min ? ' style="color:' + SIDE_COLOR[side] + ';font-weight:700"' : '') + '>' + v + '</td>';
+  m += '<tr><td class="vpcell">' + r.id + '</td><td style="color:#c9d3de">' + r.name + '</td><td style="color:#8d9aa8">' + r.type + '</td>' +
+       cc(r.blue,"blue") + cc(r.red,"red") + cc(r.green,"green") + '</tr>';
+}
+m += '</tbody>';
+document.getElementById("mtx").innerHTML = m;
+
+const b = BOARD.meta.balance;
+document.getElementById("mbal").innerHTML =
+  '距离和：蓝 <b>' + b.sums.blue + '</b> · 红 <b>' + b.sums.red + '</b> · 绿 <b>' + b.sums.green + '</b><br>' +
+  '最近 VP：蓝 <b>' + b.near.blue + '</b> 步 · 红 <b>' + b.near.red + '</b> 步 · 绿 <b>' + b.near.green + '</b> 步<br>' +
+  '极差 <b>' + b.spread + '</b>，极差/均值 <b>' + (b.ratio*100).toFixed(1) + '%</b> ' +
+  (b.pass ? '<span class="ok">✓ 满足 "≤10%" 约束</span>' : '<span style="color:var(--red)">✗ 超过 10%</span>');
+
+/* ---- 出生区信息 ---- */
+const sp = BOARD.spawns;
+document.getElementById("spawninfo").innerHTML =
+  ['blue','red','green'].map(s =>
+    '<div style="color:' + SIDE_COLOR[s] + '">' + SIDE_CN[s] + '（' + (s==='blue'?'北侧':s==='red'?'南侧':'东侧') + '）</div>' +
+    '<div style="padding-left:10px;color:#9aa8b6">指挥部 <b style="color:' + SIDE_COLOR[s] + '">' + sp[s].hq + '</b> · 部署格 ' +
+    sp[s].deploy.join(' / ') + '</div>'
+  ).join('') +
+  '<div style="margin-top:8px;color:#7d8b99">每方 = 1 指挥部 + 3 部署格。指挥部被占领即该方战败；部署格仅用于开局布兵。</div>';
+
+const fords = BOARD.cells.filter(c => c.terrain === 'ford').map(c => c.id);
+document.getElementById("throatnote").innerHTML =
+  '河道自西边界流入，斜穿西半场，止于南北主干 <b>col 13</b>。全图渡口 ' + fords.length + ' 处：<b>' + fords.join(' / ') +
+  '</b>。东半场（col 14-19）无河道，三方均可迂回，不存在被水系锁死的一方。';
+
+/* ---- 清单表 ---- */
+const tb = document.querySelector("#tbl tbody");
+let filter = "all";
+function renderTable() {
+  const list = BOARD.cells.filter(c => {
+    if (filter === "all") return true;
+    if (filter === "vp") return c.isVP;
+    if (filter === "spawn") return !!c.spawn;
+    if (filter === "road") return c.terrain === "road" || c.terrain === "ford";
+    return c.terrain === filter;
+  });
+  tb.innerHTML = list.map(c =>
+    '<tr>' +
+      '<td style="color:#c9d3de;font-weight:600">' + c.id + '</td>' +
+      '<td style="color:#7d8b99">' + c.col + ',' + c.row + '</td>' +
+      '<td style="color:#7d8b99">' + c.cube.x + ',' + c.cube.z + '</td>' +
+      '<td><span class="tag ' + TERRAIN_TAG[c.terrain] + '">' + TERRAIN_CN[c.terrain] + '</span></td>' +
+      '<td style="color:' + (c.passable ? '#7d9b86' : '#c96a5e') + '">' + (c.passable ? '可通行' : '不可通行') + '</td>' +
+      '<td style="color:' + (c.moveCost === null ? '#c96a5e' : '#9fb0c0') + '">' + (c.moveCost === null ? '—' : c.moveCost) + '</td>' +
+      '<td class="vpcell">' + (c.isVP ? 'VP' + c.vpIndex + ' ' + c.vpName : '') + '</td>' +
+      '<td class="' + (c.spawn ? 'sp-' + c.spawn : '') + '">' + (c.spawn ? SIDE_CN[c.spawn] + (c.role === 'HQ' ? '·指挥部' : '·部署') : '') + '</td>' +
+    '</tr>'
+  ).join("");
+  document.getElementById("rowcount").textContent = list.length;
+}
+document.getElementById("filters").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-f]");
+  if (!btn) return;
+  filter = btn.dataset.f;
+  [...document.querySelectorAll("#filters button[data-f]")].forEach(x => x.classList.toggle("on", x === btn));
+  renderTable();
+});
+document.getElementById("dl").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(BOARD, null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "board-data.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+renderTable();
+
+/* 悬停联动：点地图格滚动到表格对应行 */
+svg.addEventListener("click", (e) => {
+  const p = e.target.closest(".hex");
+  if (!p) return;
+  const id = p.dataset.id;
+  if (filter !== "all") {
+    filter = "all";
+    [...document.querySelectorAll("#filters button[data-f]")].forEach(x => x.classList.toggle("on", x.dataset.f === "all"));
+    renderTable();
+  }
+  const row = [...tb.children].find(tr => tr.firstElementChild.textContent === id);
+  if (row) {
+    row.scrollIntoView({ block: "center", behavior: "smooth" });
+    row.style.background = "#3a4654";
+    setTimeout(() => { row.style.background = ""; }, 1200);
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>不利地形进攻验证器 · 规则战斗模拟器</title>
+<style>
+  :root{
+    --bg:#0f1216; --panel:#171c22; --panel2:#1d242c; --line:#2b353f;
+    --text:#dbe3ea; --dim:#788592; --red:#e05a4f; --blue:#4a86d8;
+    --warn:#e0a83f; --ok:#4caf7d;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg); color:var(--text);
+    font-family:"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:13px; display:flex; flex-direction:column; height:100vh; overflow:hidden;
+  }
+  header{
+    flex:0 0 auto; padding:8px 14px; border-bottom:1px solid var(--line);
+    display:flex; align-items:center; gap:18px; flex-wrap:wrap; background:var(--panel);
+  }
+  header h1{font-size:14px; margin:0; font-weight:600; letter-spacing:.5px}
+  header h1 span{color:var(--dim); font-weight:400; font-size:12px; margin-left:6px}
+  .hud{display:flex; align-items:center; gap:14px; flex-wrap:wrap; font-size:12px}
+  .hud b{font-family:Consolas,monospace}
+  #hud-side.red{color:var(--red)} #hud-side.blue{color:var(--blue)}
+  .hud label{display:flex; align-items:center; gap:5px; color:var(--dim)}
+  select,button{
+    font-family:inherit; font-size:12px; color:var(--text); background:var(--panel2);
+    border:1px solid var(--line); border-radius:3px; padding:3px 6px; cursor:pointer;
+  }
+  button:hover{border-color:#4a5a6b; background:#232b34}
+  button:disabled{opacity:.35; cursor:not-allowed}
+  main{
+    flex:1 1 auto; display:grid; grid-template-columns:1fr 300px 1fr;
+    gap:10px; padding:10px; min-height:0; overflow:hidden;
+  }
+  .side{display:flex; flex-direction:column; gap:6px; overflow-y:auto; min-height:0}
+  .side-title{font-size:11px; color:var(--dim); letter-spacing:1px; padding-left:2px}
+  .side-title.red{color:var(--red)} .side-title.blue{color:var(--blue)}
+
+  .card{
+    background:var(--panel); border:1px solid var(--line); border-left:3px solid var(--line);
+    border-radius:4px; padding:4px 7px; cursor:pointer; user-select:none; transition:none;
+  }
+  .card.red{border-left-color:var(--red)}
+  .card.blue{border-left-color:var(--blue)}
+  .card:hover{background:var(--panel2)}
+  .card.sel-attacker{outline:2px solid var(--warn); outline-offset:-1px; background:#20272f}
+  .card.sel-target{outline:2px dashed var(--warn); outline-offset:-1px; background:#20272f}
+  .card.dead{opacity:.25; filter:grayscale(1); cursor:default}
+  .card .row1{display:flex; justify-content:space-between; align-items:baseline; gap:6px}
+  .card .name{font-weight:600}
+  .card .type{font-size:11px; color:var(--dim); border:1px solid var(--line); border-radius:2px; padding:0 4px}
+  .card .type.artillery{color:var(--warn); border-color:#4a3d22}
+  .card .stats{font-family:Consolas,monospace; font-size:11.5px; color:var(--dim); margin:2px 0 3px}
+  .card .stats b{color:var(--text); font-weight:600}
+  .hpwrap{display:flex; align-items:center; gap:6px}
+  .hpbar{flex:1; height:6px; background:#0b0e12; border-radius:3px; overflow:hidden}
+  .hpfill{height:100%; background:var(--ok)}
+  .hpfill.mid{background:var(--warn)} .hpfill.low{background:var(--red)}
+  .hptext{font-family:Consolas,monospace; font-size:11px; width:52px; text-align:right; color:var(--dim)}
+  .terrain-row{display:flex; align-items:center; gap:5px; margin-top:3px}
+  .terrain-row span{font-size:11px; color:var(--dim)}
+  .terrain-row select{flex:1; padding:1px 4px; font-size:11.5px}
+
+  .ctrl{display:flex; flex-direction:column; gap:6px; min-height:0; overflow-y:auto}
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:6px 7px}
+  .panel h2{font-size:11px; margin:0 0 4px; color:var(--dim); letter-spacing:1px; font-weight:500}
+  #matchup{font-size:12.5px; line-height:1.5; min-height:38px}
+  #matchup .m1{font-weight:600}
+  #matchup .m2{color:var(--dim); font-family:Consolas,monospace; font-size:11.5px}
+  #btn-attack{
+    width:100%; padding:7px; font-size:13px; font-weight:600;
+    border-color:#4a3d22; background:#2a2416; color:var(--warn);
+  }
+  #btn-attack:hover:not(:disabled){background:#332c1a}
+  #btn-attack.blue{border-color:#24374f; background:#16202a; color:var(--blue)}
+  #btn-attack.blue:hover:not(:disabled){background:#1b2833}
+  table{width:100%; border-collapse:collapse; font-family:Consolas,monospace; font-size:11.5px}
+  th,td{padding:2px 4px; text-align:right; border-bottom:1px solid #222a33}
+  th{color:var(--dim); font-weight:400; font-size:10.5px}
+  th:first-child,td:first-child{text-align:left}
+  tr.plain td{color:#c3ccd6}
+  tr.hill td{color:#8fc0f0}
+  tr.town td{color:#e8a06a}
+  tr.siege td{color:var(--warn); font-weight:600}
+  tr.cur{background:#232b34}
+  td.kill{color:var(--text); font-weight:600}
+  .note{font-size:10.5px; color:var(--dim); line-height:1.5; margin-top:5px}
+
+  .logwrap{flex:0 0 190px; border-top:1px solid var(--line); background:#0b0e12; display:flex; flex-direction:column; min-height:0}
+  .loghead{padding:4px 12px; font-size:10.5px; color:var(--dim); border-bottom:1px solid #1c232b; display:flex; gap:16px; flex-wrap:wrap; align-items:center}
+  .loghead .ttl{color:#c3ccd6; font-weight:600; letter-spacing:1px}
+  .loghead b{color:#9fb0c0; font-weight:500}
+  #log{flex:1; overflow:auto; min-height:0}
+  #log table{width:100%; max-width:780px; border-collapse:separate; border-spacing:0; font-family:Consolas,"Cascadia Mono",monospace; font-size:11.8px}
+  #log thead th{
+    position:sticky; top:0; z-index:2; background:#131920; color:var(--dim);
+    font-weight:500; font-size:10.5px; padding:4px 8px; text-align:right; white-space:nowrap;
+    border-bottom:1px solid var(--line);
+  }
+  #log thead th:nth-child(1){width:46px}
+  #log thead th:nth-child(2),#log thead th:nth-child(3){text-align:center; width:66px}
+  #log thead th:nth-child(4){text-align:left; width:132px}
+  #log thead th:nth-child(8){width:104px}
+  #log tbody td{padding:2px 8px; text-align:right; border-bottom:1px solid #141a21; white-space:nowrap}
+  #log tbody td:nth-child(2),#log tbody td:nth-child(3){text-align:center; font-weight:600}
+  #log tbody td:nth-child(4){text-align:left}
+  #log tr.atk-red td:nth-child(2){color:var(--red)}
+  #log tr.atk-red td:nth-child(3){color:var(--blue)}
+  #log tr.atk-blue td:nth-child(2){color:var(--blue)}
+  #log tr.atk-blue td:nth-child(3){color:var(--red)}
+  #log td.t-plain{color:#a8b4c0}
+  #log td.t-hill{color:#8fc0f0}
+  #log td.t-town{color:#e8a06a}
+  #log td.siege{color:var(--warn); font-weight:600}
+  #log td.num{color:#9fb0c0}
+  #log td.num.loss{color:#4a86d8}
+  #log td.num.gain{color:var(--ok)}
+  #log td.dmg{color:var(--text); font-weight:700; font-size:12.5px}
+  #log td.hp{color:#9fb0c0}
+  #log tr.killed td{background:#1c1214}
+  #log tr.killed td.hp{color:var(--red); font-weight:600}
+  #log tr.evt td{border-bottom:none; padding:5px 8px 1px; text-align:left}
+  .ev-turn{color:#5c6a78}
+  .ev-hint{color:#6b7885; font-size:11px}
+  .ev-warn{color:var(--warn); font-size:11px}
+  .ev-kill{color:var(--red)}
+  .ev-end{color:var(--ok); font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <h1>不利地形进攻验证器<span>纯规则 · 无动画无音效</span></h1>
+  <div class="hud">
+    <span>回合 <b id="hud-round">1</b></span>
+    <span>行动方 <b id="hud-side" class="red">红方</b></span>
+    <label>交战距离
+      <select id="sel-dist">
+        <option value="1">1（贴身）</option>
+        <option value="2" selected>2（中距）</option>
+        <option value="3">3（远距）</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="chk-rand" checked>随机系数 0.8~1.2</label>
+    <button id="btn-pass">跳过行动</button>
+    <button id="btn-reset">重置战斗</button>
+  </div>
+</header>
+
+<main>
+  <section class="side" id="side-red">
+    <div class="side-title red">红方（进攻方）</div>
+  </section>
+
+  <section class="ctrl">
+    <div class="panel">
+      <h2>当前选择</h2>
+      <div id="matchup"></div>
+    </div>
+    <button id="btn-attack" disabled>攻击</button>
+    <div class="panel">
+      <h2>地形对照（关闭随机，取期望值）</h2>
+      <table>
+        <thead><tr><th>地形</th><th>有效防御</th><th>基础伤害</th><th>击杀需</th></tr></thead>
+        <tbody id="cmp-body"></tbody>
+      </table>
+      <div class="note" id="cmp-note"></div>
+    </div>
+  </section>
+
+  <section class="side" id="side-blue">
+    <div class="side-title blue">蓝方（防御方）</div>
+  </section>
+</main>
+
+<div class="logwrap">
+  <div class="loghead">
+    <span class="ttl">战报</span>
+    <span><b>原始伤害</b> = 攻 − 防</span>
+    <span><b>地形修正后</b> = 攻×攻城加成 − 防×地形倍率</span>
+    <span><b>最终</b> = 取整(修正后 × 随机)</span>
+    <span><b>*</b> 触发 max(1) 钳制</span>
+  </div>
+  <div id="log"></div>
+</div>
+
+<script>
+"use strict";
+
+/* ========== 规则表 ========== */
+const TERRAIN = {
+  "平原": { mul: 1.0, cls: "plain" },
+  "高地": { mul: 1.5, cls: "hill"  },
+  "城镇": { mul: 2.0, cls: "town"  }
+};
+const SIEGE_MUL = 1.3;            // 炮兵攻城时攻击力倍率
+const KILL_HP_BASE = 10;          // 初始 HP，用于“击杀需几次”的对照
+
+/* 默认单位。数值 rationale：
+   - 红1 攻8 vs 蓝方 防3：三档地形基础伤害 = 5 / 3.5 / 2，全部 > 1，
+     不会落进 max(1) 钳制区 —— 这是“地形修正在战报里可见”的前提。
+   - 炮兵攻8 攻城 = 8×1.3−6 = 4.4，明显高于步兵攻城的 2，
+     让“攻城加成”成为一个能被观测到的量，而不是装饰。
+   - 射程 2/2/3 配默认距离 2：开局全部可攻击，射程只在调距离时产生限制。
+   全部为 [PLACEHOLDER]，待 playtest 后按真实手感替换。 */
+function freshState() {
+  return {
+    round: 1,
+    phase: "red",              // red | blue | over
+    distance: 2,
+    useRandom: true,
+    attackerId: null,
+    targetId: null,
+    log: [],
+    units: [
+      { id: "r1", side: "red",  name: "红1", type: "步兵", atk: 8, def: 3, range: 2, hp: 10, maxHp: 10, terrain: "平原" },
+      { id: "r2", side: "red",  name: "红2", type: "步兵", atk: 7, def: 4, range: 2, hp: 10, maxHp: 10, terrain: "平原" },
+      { id: "r3", side: "red",  name: "红3", type: "炮兵", atk: 8, def: 2, range: 3, hp: 10, maxHp: 10, terrain: "平原" },
+      { id: "b1", side: "blue", name: "蓝1", type: "步兵", atk: 7, def: 3, range: 2, hp: 10, maxHp: 10, terrain: "平原" },
+      { id: "b2", side: "blue", name: "蓝2", type: "步兵", atk: 7, def: 3, range: 2, hp: 10, maxHp: 10, terrain: "高地" },
+      { id: "b3", side: "blue", name: "蓝3", type: "步兵", atk: 7, def: 3, range: 2, hp: 10, maxHp: 10, terrain: "城镇" }
+    ]
+  };
+}
+
+let state = freshState();
+
+/* ========== 规则引擎（唯一实现，UI 与对照表共用） ========== */
+function resolve(attacker, defender, distance, useRandom, opts) {
+  opts = opts || {};
+  const terrain = TERRAIN[defender.terrain];
+  const effDef = defender.def * terrain.mul;                              // 地形修正：乘在防御方
+  // opts.noSiege 用于对照表：把攻城加成剥掉，得到“同样地形下的步兵基准值”
+  const siege = !opts.noSiege && attacker.type === "炮兵" && defender.terrain === "城镇";
+  const effAtk = siege ? attacker.atk * SIEGE_MUL : attacker.atk;         // 攻城加成：乘在进攻方
+  const raw = effAtk - effDef;                                            // 钳制前的原始差值
+  const clamped = raw < 1;
+  const base = Math.max(1, raw);                                          // max(1, ·)
+  const roll = useRandom ? 0.8 + Math.random() * 0.4 : 1.0;
+  const dmg = Math.max(1, Math.round(base * roll));
+  return {
+    effDef: effDef, effAtk: effAtk, siege: siege, mul: terrain.mul,
+    raw: raw, clamped: clamped, base: base, roll: roll, dmg: dmg,
+    inRange: attacker.range >= distance
+  };
+}
+
+/* ========== 工具 ========== */
+const $ = (id) => document.getElementById(id);
+const fmt = (n) => String(Math.round(n * 10) / 10);
+const alive = (side) => state.units.filter(u => u.side === side && u.hp > 0);
+const getUnit = (id) => state.units.find(u => u.id === id) || null;
+const sideName = (s) => s === "red" ? "红方" : "蓝方";
+
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+function pushEvent(cls, text) { state.log.push({ kind: "event", cls: cls, text: esc(text) }); }
+
+/* ========== 战报：攻击流水行 ========== */
+function pushAttackRow(a, d, r) {
+  state.log.push({
+    kind: "attack",
+    round: state.round,
+    atkName: a.name, atkSide: a.side,
+    defName: d.name,
+    terrain: d.terrain, mult: r.mul, siege: r.siege,
+    raw: a.atk - d.def,        // 原始：什么都不算
+    adjusted: r.raw,           // 修正后：含地形倍率与攻城加成
+    clamped: r.clamped,
+    final: r.dmg,
+    hpLeft: d.hp, maxHp: d.maxHp, killed: d.hp <= 0
+  });
+}
+
+/* ========== 渲染 ========== */
+function unitCard(u) {
+  const isAttacker = state.attackerId === u.id;
+  const isTarget = state.targetId === u.id;
+  const dead = u.hp <= 0;
+  const pct = dead ? 0 : Math.round(u.hp / u.maxHp * 100);
+  const barCls = pct <= 33 ? "hpfill low" : pct <= 66 ? "hpfill mid" : "hpfill";
+  const cls = ["card", u.side];
+  if (dead) cls.push("dead");
+  if (isAttacker) cls.push("sel-attacker");
+  if (isTarget) cls.push("sel-target");
+  const typeCls = u.type === "炮兵" ? "type artillery" : "type";
+  const opts = ["平原", "高地", "城镇"].map(t =>
+    '<option value="' + t + '"' + (u.terrain === t ? " selected" : "") + ">" + t + " ×" + TERRAIN[t].mul.toFixed(1) + "</option>"
+  ).join("");
+  return '' +
+    '<div class="' + cls.join(" ") + '" data-id="' + u.id + '">' +
+      '<div class="row1">' +
+        '<span class="name">' + u.name + "</span>" +
+        '<span class="' + typeCls + '">' + u.type + "</span>" +
+      "</div>" +
+      '<div class="stats">攻 <b>' + u.atk + "</b> · 防 <b>" + u.def + "</b> · 射程 <b>" + u.range +
+        "</b>" + (dead ? ' · <b style="color:var(--red)">已击毁</b>' : "") + "</div>" +
+      '<div class="hpwrap">' +
+        '<div class="hpbar"><div class="' + barCls + '" style="width:' + pct + '%"></div></div>' +
+        '<span class="hptext">' + u.hp + "/" + u.maxHp + " HP</span>" +
+      "</div>" +
+      '<div class="terrain-row"><span>地形</span>' +
+        '<select class="terrain" data-id="' + u.id + '">' + opts + "</select>" +
+      "</div>" +
+    "</div>";
+}
+
+function render() {
+  // 清理已阵亡单位的选择
+  const atk = getUnit(state.attackerId);
+  if (!atk || atk.hp <= 0 || atk.side !== state.phase) state.attackerId = null;
+  const tgt = getUnit(state.targetId);
+  if (!tgt || tgt.hp <= 0) state.targetId = null;
+
+  $("side-red").innerHTML = '<div class="side-title red">红方（进攻方）</div>' +
+    state.units.filter(u => u.side === "red").map(unitCard).join("");
+  $("side-blue").innerHTML = '<div class="side-title blue">蓝方（防御方）</div>' +
+    state.units.filter(u => u.side === "blue").map(unitCard).join("");
+
+  $("hud-round").textContent = state.round;
+  const hs = $("hud-side");
+  if (state.phase === "over") { hs.textContent = "战斗结束"; hs.className = ""; }
+  else { hs.textContent = sideName(state.phase); hs.className = state.phase; }
+
+  renderMatchup();
+  renderCompare();
+  renderLog();
+
+  const btn = $("btn-attack");
+  const ready = state.phase !== "over" && state.attackerId && state.targetId;
+  btn.disabled = !ready;
+  btn.className = state.phase === "blue" ? "blue" : "";
+  if (ready) {
+    btn.textContent = getUnit(state.attackerId).name + " → " + getUnit(state.targetId).name + " 攻击";
+  } else if (state.phase === "over") {
+    btn.textContent = "战斗结束";
+  } else if (!state.attackerId) {
+    btn.textContent = "先选一个" + sideName(state.phase) + "单位";
+  } else {
+    btn.textContent = "再选一个敌方目标";
+  }
+  $("btn-pass").disabled = state.phase === "over";
+}
+
+function renderMatchup() {
+  const a = getUnit(state.attackerId), d = getUnit(state.targetId);
+  const el = $("matchup");
+  if (!a && !d) {
+    el.innerHTML = '<span style="color:var(--dim)">点左侧卡片选攻击者 → 点右侧卡片选目标 → 点攻击。</span>';
+    return;
+  }
+  const lines = [];
+  if (a) lines.push('<div class="m1" style="color:var(--red)">' + a.name + " · " + a.type +
+    " · 射程 " + a.range + "</div>");
+  if (d) lines.push('<div class="m1" style="color:var(--blue)">' + d.name + " · " + d.type +
+    " · " + d.terrain + " 地形</div>");
+  if (a && d) {
+    const r = resolve(a, d, state.distance, false);
+    lines.push('<div class="m2">距离 ' + state.distance + " / 射程 " + a.range + " → " +
+      (r.inRange ? '<span style="color:var(--ok)">射程内</span>' : '<span style="color:var(--warn)">超出射程</span>') +
+      "</div>");
+    lines.push('<div class="m2">期望伤害 ' + fmt(r.base) + (r.clamped ? "（钳制）" : "") +
+      " → 击杀需 " + Math.ceil(d.hp / r.base) + " 次</div>");
+  }
+  el.innerHTML = lines.join("");
+}
+
+function renderCompare() {
+  const a = getUnit(state.attackerId), d = getUnit(state.targetId);
+  const tb = $("cmp-body"), note = $("cmp-note");
+  if (!a || !d) {
+    tb.innerHTML = '<tr><td colspan="4" style="color:var(--dim);text-align:left">选中攻击方与目标后显示</td></tr>';
+    note.textContent = "";
+    return;
+  }
+  const rows = [];
+  ["平原", "高地", "城镇"].forEach(t => {
+    const ghost = { terrain: t, def: d.def, side: d.side };
+    // 基准行一律剥掉攻城加成，才能看出“地形本身”和“攻城加成”各自贡献了多少
+    const r0 = resolve(a, ghost, state.distance, false, { noSiege: true });
+    rows.push(
+      '<tr class="' + TERRAIN[t].cls + (t === d.terrain ? " cur" : "") + '">' +
+        "<td>" + t + " ×" + TERRAIN[t].mul.toFixed(1) + "</td>" +
+        "<td>" + fmt(r0.effDef) + "</td>" +
+        "<td>" + fmt(r0.base) + (r0.clamped ? "*" : "") + "</td>" +
+        '<td class="kill">' + Math.ceil(d.hp / r0.base) + "</td>" +
+      "</tr>"
+    );
+  });
+  if (a.type === "炮兵") {
+    const ghostTown = { terrain: "城镇", def: d.def, side: d.side };
+    const r1 = resolve(a, ghostTown, state.distance, false, {});
+    rows.push(
+      '<tr class="siege">' +
+        "<td>城镇 +攻城×1.3</td>" +
+        "<td>" + fmt(r1.effDef) + "</td>" +
+        "<td>" + fmt(r1.base) + "</td>" +
+        '<td class="kill">' + Math.ceil(d.hp / r1.base) + "</td>" +
+      "</tr>"
+    );
+  }
+  tb.innerHTML = rows.join("");
+  note.innerHTML = "目标 " + d.name + " 现处 " + d.terrain + "，剩余 " + d.hp + " HP。" +
+    (a.type === "炮兵" ? "炮兵前三行不含攻城加成，末行为攻城实战值。" : "") +
+    "关闭随机后的期望值；* 表示触发 max(1) 钳制，地形差异被抹平。";
+}
+
+function logRow(e) {
+  if (e.kind === "event") {
+    return '<tr class="evt"><td colspan="8" class="ev-' + e.cls + '">' + e.text + "</td></tr>";
+  }
+  const tCls = TERRAIN[e.terrain].cls;
+  const tExtra = e.siege ? " siege" : "";
+  const deltaCls = e.adjusted < e.raw ? " loss" : (e.adjusted > e.raw ? " gain" : "");
+  return '<tr class="atk-' + e.atkSide + (e.killed ? " killed" : "") + '">' +
+    "<td>" + e.round + "</td>" +
+    "<td>" + e.atkName + "</td>" +
+    "<td>" + e.defName + "</td>" +
+    '<td class="t-' + tCls + tExtra + '">' + e.terrain + " ×" + e.mult.toFixed(1) + (e.siege ? " +攻城" : "") + "</td>" +
+    '<td class="num">' + fmt(e.raw) + "</td>" +
+    '<td class="num' + deltaCls + '">' + fmt(e.adjusted) + (e.clamped ? "*" : "") + "</td>" +
+    '<td class="dmg">' + e.final + "</td>" +
+    '<td class="hp">' + e.hpLeft + "/" + e.maxHp + (e.killed ? " 击毁" : "") + "</td>" +
+  "</tr>";
+}
+
+function renderLog() {
+  const el = $("log");
+  const head = '<table><thead><tr>' +
+    "<th>回合</th><th>攻方</th><th>守方</th><th>地形</th>" +
+    "<th>原始伤害</th><th>地形修正后</th><th>最终伤害</th><th>守方剩余 HP</th>" +
+    "</tr></thead><tbody>";
+  el.innerHTML = head + state.log.map(logRow).join("") + "</tbody></table>";
+  el.scrollTop = el.scrollHeight;
+}
+
+/* ========== 回合推进 ========== */
+function checkEnd() {
+  if (alive("red").length === 0 || alive("blue").length === 0) {
+    state.phase = "over";
+    const redAlive = alive("red").length, blueAlive = alive("blue").length;
+    pushEvent("end",
+      "战斗结束：" + (blueAlive === 0 ? "蓝方全灭，红方获胜" : "红方全灭，蓝方获胜") +
+      "（第 " + state.round + " 回合，红方余 " + redAlive + " / 蓝方余 " + blueAlive + "）"
+    );
+    return true;
+  }
+  return false;
+}
+
+function advancePhase() {
+  if (checkEnd()) return;
+  if (state.phase === "red") {
+    state.phase = "blue";
+  } else {
+    state.phase = "red";
+    state.round++;
+    pushEvent("turn", "——— 第 " + state.round + " 回合 ———");
+  }
+  state.attackerId = null;
+  state.targetId = null;
+}
+
+/* ========== 交互 ========== */
+function onCardClick(id) {
+  if (state.phase === "over") return;
+  const u = getUnit(id);
+  if (!u || u.hp <= 0) return;
+  if (u.side === state.phase) {
+    state.attackerId = (state.attackerId === id) ? null : id;
+    if (state.targetId === id) state.targetId = null;
+  } else {
+    if (!state.attackerId) {
+      pushEvent("hint", "提示：先点一个" + sideName(state.phase) + "单位作为攻击者，再选敌方目标。");
+      render();
+      return;
+    }
+    state.targetId = (state.targetId === id) ? null : id;
+  }
+  render();
+}
+
+function doAttack() {
+  if (state.phase === "over") return;
+  const a = getUnit(state.attackerId), d = getUnit(state.targetId);
+  if (!a || !d) { pushEvent("hint", "还没选齐攻击者与目标。"); render(); return; }
+
+  const r = resolve(a, d, state.distance, state.useRandom);
+  if (!r.inRange) {
+    pushEvent("warn",
+      a.name + " 射程 " + a.range + " < 交战距离 " + state.distance +
+      "，无法攻击；本次不消耗行动，可换目标或调交战距离。");
+    render();
+    return;
+  }
+
+  const hpBefore = d.hp;
+  d.hp = Math.max(0, d.hp - r.dmg);
+
+  pushAttackRow(a, d, r);
+
+  if (d.hp <= 0) {
+    pushEvent("kill", d.name + " 被击毁（" + hpBefore + " → 0 HP），从战场移除。");
+  }
+
+  state.attackerId = null;
+  state.targetId = null;
+  advancePhase();
+  render();
+}
+
+function doPass() {
+  if (state.phase === "over") return;
+  pushEvent("hint", sideName(state.phase) + "选择不行动，跳过本轮。");
+  state.attackerId = null;
+  state.targetId = null;
+  advancePhase();
+  render();
+}
+
+function resetBattle() {
+  const keepDist = state.distance;
+  const keepRand = state.useRandom;
+  state = freshState();
+  state.distance = keepDist;
+  state.useRandom = keepRand;
+  $("sel-dist").value = String(keepDist);
+  $("chk-rand").checked = keepRand;
+  pushEvent("turn", "——— 第 1 回合 ———");
+  pushEvent("hint", "战斗开始，红方先行动。蓝1 在平原、蓝2 在高地、蓝3 在城镇，可直接对照三档地形。");
+  render();
+}
+
+/* 事件绑定 */
+document.addEventListener("click", function (e) {
+  const card = e.target.closest(".card");
+  if (card && !e.target.closest("select")) onCardClick(card.dataset.id);
+});
+
+document.addEventListener("change", function (e) {
+  if (e.target.classList.contains("terrain")) {
+    const u = getUnit(e.target.dataset.id);
+    if (u) {
+      u.terrain = e.target.value;
+      pushEvent("hint", u.name + " 所在地形改为 " + u.terrain + "（防御 ×" + TERRAIN[u.terrain].mul.toFixed(1) + "）。");
+      render();
+    }
+  }
+});
+
+$("btn-attack").addEventListener("click", doAttack);
+$("btn-pass").addEventListener("click", doPass);
+$("btn-reset").addEventListener("click", resetBattle);
+$("sel-dist").addEventListener("change", function (e) {
+  state.distance = parseInt(e.target.value, 10);
+  pushEvent("hint", "交战距离调整为 " + state.distance + "。");
+  render();
+});
+$("chk-rand").addEventListener("change", function (e) {
+  state.useRandom = e.target.checked;
+  pushEvent("hint", state.useRandom ? "随机系数已开启（0.8~1.2）。" : "随机系数已关闭，结果确定可复现。");
+  render();
+});
+
+/* 启动 */
+resetBattle();
+</script>
+</body>
+</html>

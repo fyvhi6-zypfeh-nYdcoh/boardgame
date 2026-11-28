@@ -1,0 +1,47 @@
+部署清单（GitHub Pages 版）
+==========================
+生成时间：2026/11/8 13:38:26（本地时间）
+目标平台：GitHub Pages（静态托管，无需保活、无需续期）
+
+1. 入口文件
+   主入口    ：index.html（现代预制地图库 M01–M20，五阶段完整流程：部署→侦查→摘要→推演→结算）
+   附加页面  ：board.html（盘面复刻）、battle-sim.html（纯规则战斗模拟器）
+   访问方式  ：站点根路径即 index.html；附加页面用文件名直达
+
+2. 包内文件（共 8 个，合计 2.27 MB）
+   index.html           2.18 MB
+   board.html           63.3 KB
+   battle-sim.html      23.8 KB
+   部署清单.txt              2.7 KB
+   404.html              1.7 KB
+   favicon.ico           1.2 KB
+   PING.txt                 2 B
+   .nojekyll                0 B
+   说明：.nojekyll 为 GitHub Pages 专用标记，禁用 Jekyll 处理，确保文件原样发布。
+
+3. 自包含性
+   所有 CSS / JS / SVG 全部内联在 HTML 内；示意图为程序化内联 SVG；
+   无外部 CDN、无外部 API、无绝对路径；运行时不 fetch 任何外部文件。
+   已扫描：src|href|url() 零命中绝对路径，http(s) 仅命中 SVG 命名空间声明（不产生网络请求）。
+
+4. 404.html：是，已包含
+   GitHub Pages 会原生使用仓库根的 404.html 作为自定义错误页（与 PythonAnywhere 不同，这里真的会生效）。
+   页面逻辑：从当前路径逐级向上探测 index.html，命中即跳回，因此用户站与项目站（/repo/ 子路径）都能正确回退。
+
+5. PING 文件：是（PING.txt，内容恰为 ok，2 字节）
+   GitHub Pages 为纯 CDN 静态托管，不存在休眠与保活问题，本文件仅作可达性自检用。
+
+6. 部署方式
+   方式一（推荐，命令行）：git push 到仓库的 main 分支，Pages 设为 main / (root)，推送即自动发布。
+   方式二（网页）：把本目录内文件全部上传到仓库根，Settings → Pages → Source 选 Deploy from a branch。
+
+7. 已知限制
+   - 单文件 index.html 约 2.19 MB，首次加载需下载完整文件（gzip 后约 240 KB，Pages 默认开启压缩）；
+   - 仓库体积上限与 Pages 软限制（1 GB / 每月 100 GB 流量）远高于本项目需要；
+   - 中国大陆访问 github.io 可能不稳定，若需要稳定直连可另配自定义域名或换托管。
+
+8. 相对 PythonAnywhere 的差异
+   - 无需每 3 个月（新账号每 1 个月）手动续期；
+   - 无需登录保活，静态请求不计 CPU 秒；
+   - 404.html 真正生效（PA 静态映射会用自己的错误页）；
+   - 站点路径取决于仓库名：仓库叫 <用户名>.github.io 则站点在根路径，否则在 /<仓库名>/ 下。
