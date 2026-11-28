@@ -183,6 +183,23 @@
   .lbl{font-family:Consolas,monospace;font-size:6.6px;fill:rgba(235,240,245,.34);pointer-events:none}
   .vpn{font-family:Consolas,monospace;font-weight:700;font-size:8.4px;fill:#f4dfa4;pointer-events:none}
   .mkt{font-family:Consolas,monospace;font-weight:700;font-size:9.5px;fill:#0d1218;pointer-events:none}
+  .mkt.foglbl{fill:#dfe7ee} .mkt.fogq{fill:#f4dfa4}
+  .foghp{fill:#e8c25c;font-size:8px;font-family:Consolas,monospace;pointer-events:none}
+  .fogsup,.fogage{fill:#8fb8e0;font-size:7px;font-family:Consolas,monospace;pointer-events:none}
+  .foglist{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:10px}
+  .foggrp{border:1px solid var(--line);border-radius:5px;background:#141a20;padding:8px 10px}
+  .fogh{display:flex;align-items:baseline;gap:8px;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:6px;flex-wrap:wrap}
+  .fogh b{font-size:12px;white-space:nowrap}
+  .fogh .dim{font-size:10px;flex:1}
+  .fogh em{font-style:normal;color:var(--gold);font-size:12px;font-family:Consolas,monospace}
+  .fg.solid{color:#8fd2a4}.fg.outline{color:#e8c25c}.fg.dashed{color:#8fb8e0}.fg.question{color:#d8a0a0}
+  .fogi{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:11px;padding:4px 2px;border-bottom:1px dashed rgba(255,255,255,.06)}
+  .fogi span{color:#c3cdd8;flex:1;min-width:150px}.fogi b{color:var(--gold);font-weight:500}.fogi i{color:#7c8792;font-style:normal;font-size:10px;width:100%}
+  .fogempty{padding:4px 2px;font-size:11px}
+  .foglogh{font-size:11px;color:var(--dim);margin:12px 0 6px;letter-spacing:.5px}
+  .foglog{display:flex;flex-direction:column;gap:3px;max-height:190px;overflow:auto}
+  .fogl{display:flex;flex-wrap:wrap;gap:2px 10px;font-family:Consolas,monospace;font-size:10.5px;padding:4px 8px;background:#141a20;border-radius:3px}
+  .fogl b{color:#dfe7ee}.fogl span{color:#aeb9c4;flex:1}.fogl i{color:#6f7c88;font-style:normal}
   .right .panel{margin-bottom:10px}
   .ph{font-size:11px;color:var(--dim);letter-spacing:.5px;margin-bottom:8px}
   .ph .dim{letter-spacing:0;margin-left:6px}
@@ -450,6 +467,10 @@
         <span class="dim">大回合 / 行动方 / 动作 / 源格 / 目标格 / 原始值 / 地形修正 / 天气修正 / 最终值 / 各方 VP</span>
       </div>
       <div class="panel-b" id="d-battlelog"></div>
+    </div>
+    <div class="panel hidden" id="fogpanel">
+      <div class="panel-h"><span>战争迷雾 · 3-D</span><span class="dim">当前模式 / 情报置信度 / 时效 / 来源</span></div>
+      <div class="panel-b" id="d-fog"></div>
     </div>
     <div class="panel">
       <div class="panel-h">
@@ -1028,13 +1049,25 @@ function boardSVG(map, opts) {
   }
 
   // 7. 单位 / 部署标记
+  //    mk.fogStyle 决定 3-D 四级置信度图标：solid 实心 / outline 描边 /
+  //    dashed 虚线轮廓 / question 问号。未提供时维持原有实心样式（部署、侦查阶段不变）。
   for (const id of Object.keys(marks)) {
     const c = map.cells.find((x) => x.id === id);
     if (!c) continue;
     const mk = marks[id];
     const mx = G.cx(c.col, c.row), my = G.cy(c.col, c.row);
-    s += `<circle cx="${mx}" cy="${my}" r="${(R * 0.30).toFixed(1)}" fill="${mk.color}" fill-opacity=".88" stroke="${mk.sel ? "#f4dfa4" : "#0d1218"}" stroke-width="${mk.sel ? 2.6 : 1.4}"/>`;
-    s += `<text x="${mx}" y="${(my + 3).toFixed(1)}" text-anchor="middle" class="mkt">${mk.text}</text>`;
+    const rad = (R * 0.30).toFixed(1);
+    const st = mk.fogStyle || "solid";
+    if (st === "outline") {
+      s += `<circle cx="${mx}" cy="${my}" r="${rad}" fill="${mk.color}" fill-opacity=".10" stroke="${mk.color}" stroke-width="2"/>`;
+    } else if (st === "dashed") {
+      s += `<circle cx="${mx}" cy="${my}" r="${rad}" fill="none" stroke="${mk.color}" stroke-width="1.8" stroke-dasharray="3 2.5"/>`;
+    } else if (st === "question") {
+      s += `<circle cx="${mx}" cy="${my}" r="${rad}" fill="${mk.color}" fill-opacity=".18" stroke="${mk.color}" stroke-width="1.2" stroke-dasharray="2 3"/>`;
+    } else {
+      s += `<circle cx="${mx}" cy="${my}" r="${rad}" fill="${mk.color}" fill-opacity=".88" stroke="${mk.sel ? "#f4dfa4" : "#0d1218"}" stroke-width="${mk.sel ? 2.6 : 1.4}"/>`;
+    }
+    s += `<text x="${mx}" y="${(my + 3).toFixed(1)}" text-anchor="middle" class="mkt${st === "question" ? " fogq" : ""}${st !== "solid" ? " foglbl" : ""}">${mk.text}</text>`;
     // 推演单位带 HP 条：底槽 + 按比例填充，颜色按残血分档
     if (mk.maxHp) {
       const bw = R * 0.72, bh = R * 0.115;
@@ -1044,6 +1077,19 @@ function boardSVG(map, opts) {
       s += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${(bh / 2).toFixed(1)}" fill="#0d1218" fill-opacity=".85"/>`;
       s += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${(bw * frac).toFixed(1)}" height="${bh.toFixed(1)}" rx="${(bh / 2).toFixed(1)}" fill="${col}"/>`;
       s += `<text x="${mx}" y="${(by + bh + R * 0.17).toFixed(1)}" text-anchor="middle" class="hpn">${mk.hp}</text>`;
+    }
+    // 迷雾附加：HP 区间 / 补给状态 / 情报时效 / 侦查静态标记
+    if (mk.hpText && !mk.maxHp) {
+      s += `<text x="${mx}" y="${(my + R * 0.66).toFixed(1)}" text-anchor="middle" class="foghp">${mk.hpText}</text>`;
+    }
+    if (mk.supply) {
+      s += `<text x="${mx}" y="${(my - R * 0.40).toFixed(1)}" text-anchor="middle" class="fogsup">补给${mk.supply}</text>`;
+    }
+    if (mk.age) {
+      s += `<text x="${(mx + R * 0.36).toFixed(1)}" y="${(my - R * 0.30).toFixed(1)}" text-anchor="middle" class="fogage">${mk.age}Δ</text>`;
+    }
+    if (mk.marker) {
+      s += `<circle cx="${(mx + R * 0.26).toFixed(1)}" cy="${(my + R * 0.26).toFixed(1)}" r="${(R * 0.085).toFixed(1)}" fill="#f4dfa4" stroke="#0d1218" stroke-width=".6" class="imark"><title>侦查情报标记：${mk.marker}（静态叠加，不实时更新）</title></circle>`;
     }
   }
 
@@ -1710,6 +1756,7 @@ function renderDeploy() {
   renderStatusPanel(map, wid);
   renderSummary(map, wid);
   renderBattleLog(map, wid);
+  renderFogPanel(map, wid);
   renderParams(map, wid);
 }
 
@@ -1759,15 +1806,32 @@ function renderBoard(map, wid) {
   let vpCtrl = null;
 
   if ((mt.phase === "battle" || mt.phase === "result") && mt.battle) {
-    // 推演阶段：透明模式。所有存活单位全显（含敌方），便于逐步核对裁决；
-    // 迷雾只保留在部署与侦查两个阶段（见 overview 的取舍说明）。
+    // 推演阶段：按 3-D 迷雾口径渲染。己方始终完整；敌方按当前模式的迷雾等级
+    // 分支（街机二元 / 军推四级）。每次渲染都先 fogRefresh，移动后立即重算。
     const b = mt.battle;
+    fogRefresh(map, wid, b);
+    const viewer = curSide() || b.order[0];
     for (const u of b.units) {
       if (!u.alive) continue;
-      marks[u.cell] = {
-        color: SIDE_COLOR[u.side], text: UNIT_OF[u.type].abbr,
-        hp: u.hp, maxHp: u.maxHp, sel: b.sel === u.uid,
+      if (u.side === viewer) {
+        marks[u.cell] = {
+          color: SIDE_COLOR[u.side], text: UNIT_OF[u.type].abbr,
+          hp: u.hp, maxHp: u.maxHp, sel: b.sel === u.uid,
+        };
+        continue;
+      }
+      const d = fogDisplayFor(map, wid, b, viewer, u);
+      if (d.style === "none") continue;          // 严格迷雾：无情报则隐藏存在
+      const m = {
+        color: SIDE_COLOR[u.side], text: d.text, fogStyle: d.style,
+        sel: b.sel === u.uid,
       };
+      if (d.showHp) { m.hp = u.hp; m.maxHp = u.maxHp; }
+      else if (d.hpText) m.hpText = d.hpText;    // 「很可能」显示 HP 区间
+      if (d.supply) m.supply = d.supply;         // 「确认」显示补给状态
+      if (d.age) m.age = d.age;                  // 情报时效角标
+      if (d.marker) m.marker = d.marker;         // 街机：侦查情报静态叠加
+      marks[u.cell] = m;
     }
     vpCtrl = b.lastHolders || {};
     if (mt.phase === "battle" && b.sel && b.mode !== "idle") {
@@ -2061,11 +2125,20 @@ function renderBattlePanel(map, wid, box) {
       ${b.mode === "atk" ? `<div class="pickhint">盘面点选红色目标格</div>` : ""}
       ${tgts.length ? `<div class="tlist">${tgts.map((t) => {
       const p = previewAttack(map, wid, su, t);
+      // 攻击预览同样吃迷雾口径：分辨率由 3-D 决定，规则层的真实数值不变
+      const fd = fogDisplayFor(map, wid, b, side, t);
+      const label = fd.style === "none" ? SIDE_CN[t.side] + " 无情报"
+        : (fd.level === "full" || fd.level === "confirmed") ? SIDE_CN[t.side] + " " + p.name
+        : fd.level === "unknown" ? SIDE_CN[t.side] + " 未知接触"
+        : SIDE_CN[t.side] + " · " + fd.cn + (fd.showType ? " " + p.name : "");
+      const hpLine = fd.showHp
+        ? "目标 HP " + p.hp + "/" + p.maxHp + (p.lethalMin ? " · 可能一击击毁" : "")
+        : fd.hpText ? "目标 HP 区间 " + fd.hpText : "目标 HP 不可见（迷雾）";
       return `<div class="trow${p.clamp ? " weak" : ""}">
-            <b>${SIDE_CN[t.side]} ${p.name}</b>
+            <b>${label}</b>
             <span>${p.cid} ${p.terrain} ×${p.defMul}${p.siege ? " +攻城" : ""}</span>
             <em>预计 ${p.lo}~${p.hi}${p.clamp ? "（已触底，打不动）" : ""}</em>
-            <i>目标 HP ${p.hp}/${p.maxHp}${p.lethalMin ? " · 可能一击击毁" : ""} · 通信中断率 ${p.comms}%</i>
+            <i>${hpLine} · 通信中断率 ${p.comms}%</i>
           </div>`;
     }).join("")}</div>` : ""}`;
   }
@@ -2455,6 +2528,55 @@ function renderResult(map, wid, panel) {
     </div>`;
 }
 
+/** 3-D 迷雾面板：模式 / 天气与地图规则 / 各级情报列表（含来源与时效）/ 迷雾日志。 */
+function renderFogPanel(map, wid) {
+  const panel = $("#fogpanel"), box = $("#d-fog");
+  if (!panel || !box) return;
+  const mt = STATE.match, b = mt && mt.battle;
+  if (!b || !b.fog || (mt.phase !== "battle" && mt.phase !== "result")) {
+    panel.classList.add("hidden"); return;
+  }
+  panel.classList.remove("hidden");
+  const f = b.fog, viewer = curSide() || b.order[0];
+  const cs = fogContactsOf(map, wid, b, viewer);
+  const ew = f.ew || fogEW(map, b), rules = f.rules;
+  const listHtml = (arr, empty) => arr.length ? arr.map((x) => `<div class="fogi">
+      <span>${x.cell} · ${x.type ? UNIT_OF[x.type].name : "—"}${x.hpText ? " · HP " + x.hpText : ""}${x.supply ? " · 补给" + x.supply : ""}${x.textLong ? " · " + x.textLong : ""}</span>
+      <b>${x.age ? x.age + " 回合前的情报" : "本回合"}</b><i>${x.source}${x.marker ? " · 侦查标记" : ""}</i></div>`).join("")
+    : `<div class="dim fogempty">${empty}</div>`;
+  const groups = f.strict
+    ? FOG_CONF.map((c) => `<div class="foggrp">
+        <div class="fogh"><b class="fg ${c.style}">${c.glyph} ${c.cn}</b><span class="dim">${c.info}</span><em>${cs.filter((x) => x.level === c.key).length}</em></div>
+        ${listHtml(cs.filter((x) => x.level === c.key), "无")}</div>`).join("")
+    : `<div class="foggrp"><div class="fogh"><b class="fg solid">● 完整信息</b>
+        <span class="dim">类型 + 精确 HP</span><em>${cs.filter((x) => x.level === "full").length}</em></div>
+        ${listHtml(cs.filter((x) => x.level === "full"), "无")}</div>
+       <div class="foggrp"><div class="fogh"><b class="fg question">? 未知接触</b>
+        <span class="dim">只隐藏类型与 HP，不隐藏存在</span><em>${cs.filter((x) => x.level === "unknown").length}</em></div>
+        ${listHtml(cs.filter((x) => x.level === "unknown"), "无")}</div>`;
+  const recent = f.log.slice(-9).reverse();
+  const cnOf = (k) => FOG_CONF_OF[k] ? FOG_CONF_OF[k].cn : ({ full: "完整", unknown: "未知", marker: "标记" }[k] || k);
+  box.innerHTML = `
+    <div class="ph">3-D 战争迷雾 <span class="dim">${f.strict ? "军推 · 四级置信度" : "街机 · 半透明"}</span>
+      <span class="dim">${SIDE_CN[viewer]}视角 · 第 ${b.round} 大回合</span></div>
+    <div class="rgrid">
+      <div class="rrow"><span>迷雾等级</span><b>${f.level}</b><span class="dim">读 modeCfg("fog")</span></div>
+      <div class="rrow"><span>天气</span><b>${f.weather.weatherName}</b>
+        <span class="dim">视野 ${f.weather.visionDelta >= 0 ? "+" : ""}${f.weather.visionDelta} · ${f.weather.summary}</span></div>
+      <div class="rrow"><span>地图规则</span><b>${rules.source}</b>
+        <span class="dim">视野 ${rules.visionDelta >= 0 ? "+" : ""}${rules.visionDelta}${rules.visionBlocked ? " · 阻断" : ""}${rules.airBonus ? " · 空侦+" + rules.airBonus : ""}</span></div>
+      <div class="rrow"><span>电子战</span><b>${ew.active ? SIDE_CN[ew.owner] + "控制" : "未启用"}</b>
+        <span class="dim">${ew.note}</span></div>
+    </div>
+    ${rules.notes.length ? `<div class="note">${rules.notes.join("；")}</div>` : ""}
+    <div class="foglist">${groups}</div>
+    <div class="foglogh">迷雾日志 <span class="dim">每方每大回合 · 各级列表及来源 · 含地图 ID 与天气</span></div>
+    <div class="foglog">${recent.length ? recent.map((e) => `<div class="fogl">
+        <b>R${e.round} ${SIDE_CN[e.side]}</b>
+        <span>${Object.entries(e.lists).map(([k, v]) => cnOf(k) + " " + v.length).join(" · ")}${e.noIntel ? " · 无情报 " + e.noIntel : ""}</span>
+        <i>${e.mapId} / ${e.weather}${e.ewActive ? " · EW" : ""}</i></div>`).join("") : `<div class="dim">暂无</div>`}</div>`;
+}
+
 function renderParams(map, wid) {
   $("#d-params").textContent = JSON.stringify(buildParams(map, wid), null, 1);
 }
@@ -2815,6 +2937,384 @@ function checkElimination(map, b) {
   return false;
 }
 
+/* ============================================================
+   战争迷雾模块（3-D）
+   ------------------------------------------------------------
+   单一信源：modeCfg("fog").level 决定分支，禁止在表外写死。
+     translucent（街机）      → 二元：视野内完整 / 视野外「未知接触」问号
+     strict（军推 / 快速军推） → 四级置信度 + 时效 + 电子战
+   只作用于主推演（battle / result）；部署与侦查阶段的热座迷雾保持原实现。
+   纯数据层（UNITS / b.units / b.log）一律不改：迷雾台账独立存 b.fog，
+   日志独立存 b.fog.log，避免污染既有 12 字段裁决日志断言。
+   ============================================================ */
+
+/* ---------- 3-D 配置表 ---------- */
+
+/** 四级置信度：军推的显示口径、时效阶梯、日志分组全从这张表读。 */
+const FOG_CONF = [
+  { key: "confirmed", cn: "确认",   style: "solid",    glyph: "●",
+    info: "实心图标 · 类型 + 精确 HP + 补给状态" },
+  { key: "likely",    cn: "很可能", style: "outline",  glyph: "○",
+    info: "描边图标 · 类型 + HP 区间" },
+  { key: "possible",  cn: "可能",   style: "dashed",   glyph: "◌",
+    info: "虚线轮廓 · 只显示类型或数量之一" },
+  { key: "rumor",     cn: "传闻",   style: "question", glyph: "?",
+    info: "问号 + 文字 · 只显示「某区域可能有敌方活动」" },
+];
+const FOG_CONF_OF = Object.fromEntries(FOG_CONF.map((c) => [c.key, c]));
+const FOG_ORDER = FOG_CONF.map((c) => c.key);   // 衰减阶梯：确认→很可能→可能→传闻→消失
+const FOG_RANK = Object.fromEntries(FOG_ORDER.map((k, i) => [k, i]));
+
+/** 单位类型 → 基础地面视野半径（六角步）。天气与地图修正叠加在表值之上，最低 1。
+    街机只启用 inf/arm/art；军推额外启用 recon（侦察单位）。 */
+const FOG_VISION = { inf: 2, arm: 3, art: 1, recon: 4 };
+const FOG_ARCADE_TYPES = ["inf", "arm", "art"];
+const FOG_DRONE_BONUS = 2;      // 无人机（现代设施）给地面传感器的额外 +2
+const FOG_BLOCK_TERRAIN = new Set(["hill", "mountain", "cliff", "hedgerow", "dune"]);
+
+/** 电子战口径：设施被某方控制时，该控制方对「另一方」的情报整体降一级。
+    规格原文「被控制方对另一方的情报置信度整体降一级」；如需反向生效只改这一行。 */
+const FOG_EW = { degradeFrom: "owner" };
+
+/* ---------- 地图元数据（两模式共用） ---------- */
+
+/** 从地图元数据读取影响视野的特殊规则：视野增减 / 视野阻断 / 空侦加成 / 电子战设施。
+    special 是自由文本，故按关键词解析；通信塔则直接读 cells 里的真实地形格。 */
+function mapFogRules(map) {
+  const sp = map.special || {};
+  const text = sp.text || "";
+  const ts = map.terrainSummary || "";
+  const r = {
+    mapId: map.id, source: sp.name || "(无特殊规则)",
+    visionDelta: 0, visionBlocked: false, airBonus: 0,
+    ewFacility: false, commsCells: [], notes: [],
+  };
+  for (const raw of text.match(/视野\s*[+＋−\-]\s*\d+/g) || []) {
+    const m = raw.match(/([+＋−\-])\s*(\d+)/);
+    r.visionDelta += (/[−\-]/.test(m[1]) ? -1 : 1) * Number(m[2]);
+    r.notes.push("地图规则：" + raw);
+  }
+  if (/视野不连通|把视野切成|高地群.{0,8}视野|林带.{0,6}视野.{0,4}切/.test(text + ts)) {
+    r.visionBlocked = true;
+    r.notes.push("地图规则：地形把视野切成不连通区块，启用高地/林带视线阻断");
+  }
+  for (const raw of text.match(/空中侦察半径\s*\+\s*\d+/g) || []) {
+    r.airBonus += Number(raw.match(/\+(\d+)/)[1]);
+    r.notes.push("地图规则：" + raw);
+  }
+  r.commsCells = (map.cells || []).filter((c) => c.terrain === "comms").map((c) => c.id);
+  r.ewFacility = r.commsCells.length > 0;
+  if (r.ewFacility) r.notes.push("地图元数据：含 " + r.commsCells.length + " 个通信塔/电子战设施格，启用电子战修正");
+  if (/通信塔|雷达站|电子战/.test((sp.name || "") + text)) r.notes.push("地图规则：" + sp.name);
+  return r;
+}
+
+/** 天气派生：天气表仍是唯一修正来源，这里只把视野/空侦口径翻译给迷雾用。 */
+function fogWeather(wid) {
+  const d = applyWeather(wid);
+  return {
+    weatherId: wid, weatherName: weatherObj(wid).name,
+    visionDelta: d.vision - BASELINES.vision,   // 大雾 / 沙尘 → −1（结果在半径处钳到最低 1）
+    airDisabled: !d.airReconActive, airRadius: d.airReconRadius,
+    sandstorm: wid === "sandstorm",
+    summary: d.airReconActive ? "空侦可用 R" + d.airReconRadius : "空侦失效",
+  };
+}
+function fogVisionRadius(type, rules, fw) {
+  return Math.max(1, (FOG_VISION[type] ?? FOG_VISION.art) + rules.visionDelta + fw.visionDelta);
+}
+
+/** 视线阻断：地图声明视野不连通时，高地/山地/断崖/林带/沙丘挡住中间视线。
+    cube 线性插值 + 标准 cube round，避免改变既有距离算法。 */
+function fogLineBlocked(map, from, to, rules) {
+  if (!rules.visionBlocked || !from || !to) return false;
+  const d = cubeDist(from.cube, to.cube);
+  if (d <= 1) return false;
+  if (!map.__cubeIdx) map.__cubeIdx = new Map(map.cells.map((c) => [c.cube.x + "," + c.cube.y + "," + c.cube.z, c]));
+  for (let i = 1; i < d; i++) {
+    const t = i / d;
+    const x = from.cube.x + (to.cube.x - from.cube.x) * t;
+    const y = from.cube.y + (to.cube.y - from.cube.y) * t;
+    const z = from.cube.z + (to.cube.z - from.cube.z) * t;
+    let rx = Math.round(x), ry = Math.round(y), rz = Math.round(z);
+    const dx = Math.abs(rx - x), dy = Math.abs(ry - y), dz = Math.abs(rz - z);
+    if (dx > dy && dx > dz) rx = -ry - rz; else if (dy > dz) ry = -rx - rz; else rz = -rx - ry;
+    const c = map.__cubeIdx.get(rx + "," + ry + "," + rz);
+    if (c && FOG_BLOCK_TERRAIN.has(c.terrain)) return true;
+  }
+  return false;
+}
+
+/** 电子战：通信塔格被谁控制（最后进入者）。控制方对其他方的情报整体降一级。 */
+function fogEW(map, b) {
+  const rules = (b.fog && b.fog.rules) || mapFogRules(map);
+  if (!rules.ewFacility) return { active: false, owner: null, degradedSides: [], note: "本图无通信塔/电子战设施" };
+  const owners = new Set();
+  for (const cid of rules.commsCells) {
+    const us = b.units.filter((u) => u.alive && u.cell === cid).sort((a, c) => c.enterSeq - a.enterSeq);
+    if (us.length) owners.add(us[0].side);
+  }
+  if (!owners.size) return { active: false, owner: null, degradedSides: [], note: "设施中立（暂无控制方）" };
+  const owner = [...owners][0];
+  const degraded = FOG_EW.degradeFrom === "owner" ? [owner] : b.order.filter((s) => s !== owner);
+  return { active: true, owner, degradedSides: degraded,
+    note: SIDE_CN[owner] + "控制电子战设施，其对其他方情报置信度整体 −1 级" };
+}
+
+/* ---------- 视野传感器（三方独立计算，己方取并集） ---------- */
+
+/** 该方的传感器列表：单位目视 +（军推）侦察单位 +（军推）无人机。 */
+function fogSensors(map, wid, b, side, rules, fw, strict) {
+  const mine = b.units.filter((u) => u.alive && u.side === side);
+  const out = [];
+  const ownsComms = strict && rules.ewFacility &&
+    rules.commsCells.some((cid) => mine.some((u) => u.cell === cid));
+  // 天气影响：空侦失效时无人机不再给地面传感器 +2，但情报仍存在（降为传闻）
+  const droneBonus = ownsComms && !fw.airDisabled ? FOG_DRONE_BONUS : 0;
+  for (const u of mine) {
+    if (!strict && !FOG_ARCADE_TYPES.includes(u.type)) continue;
+    out.push({ cell: u.cell, kind: "unit", type: u.type,
+      radius: fogVisionRadius(u.type, rules, fw) + droneBonus, source: "本单位目视" });
+  }
+  if (strict) {
+    const st = STATE.match && STATE.match.scout ? STATE.match.scout[side] : null;
+    if (st && st.log.some((l) => l.id === "scout") && mine.length) {
+      out.push({ cell: mine[0].cell, kind: "recon", type: "recon",
+        radius: fogVisionRadius("recon", rules, fw), source: "侦察阶段·侦察兵前出" });
+    }
+    if (ownsComms) {
+      const cid = rules.commsCells.find((c) => mine.some((u) => u.cell === c));
+      out.push({ cell: cid, kind: "drone",
+        radius: fw.airDisabled ? 2 : Math.max(1, fw.airRadius + rules.airBonus),
+        source: fw.airDisabled ? "现代设施·无人机侦察（空侦失效，情报降为传闻）" : "现代设施·无人机侦察" });
+    }
+  }
+  return { sensors: out, ownsComms, droneBonus };
+}
+
+/** 该方可见格 = 所有传感器视野的并集（视线阻断只作用于地面传感器）。 */
+function fogVisibleCells(map, wid, b, side, rules, fw, strict) {
+  const set = new Set();
+  for (const sn of fogSensors(map, wid, b, side, rules, fw, strict).sensors) {
+    const c0 = cellById(map, sn.cell);
+    if (!c0) continue;
+    for (const c of map.cells) {
+      if (set.has(c.id) || cubeDist(c0.cube, c.cube) > sn.radius) continue;
+      if (sn.kind !== "drone" && fogLineBlocked(map, c0, c, rules)) continue;
+      set.add(c.id);
+    }
+  }
+  return set;
+}
+
+/** 实时接触：本单位直接目视 / 近距离传感器 → 确认；视野边缘 → 很可能；
+    空中侦察、无人机等远距离来源 → 可能。街机只回报二元 full / null。 */
+function fogLiveContact(map, wid, b, viewer, enemy, rules, fw, strict) {
+  const { sensors } = fogSensors(map, wid, b, viewer, rules, fw, strict);
+  let best = null;
+  for (const sn of sensors) {
+    const c0 = cellById(map, sn.cell), c1 = cellById(map, enemy.cell);
+    if (!c0 || !c1) continue;
+    const d = cubeDist(c0.cube, c1.cube);
+    if (d > sn.radius) continue;
+    if (sn.kind !== "drone" && fogLineBlocked(map, c0, c1, rules)) continue;
+    let level;
+    if (!strict) level = "full";
+    else if (sn.kind === "drone") level = fw.sandstorm ? "rumor" : "possible";
+    else if (sn.kind === "air") level = "possible";
+    else if (d <= sn.radius - 1) level = "confirmed";
+    else level = "likely";
+    const cand = { level, source: sn.source, sensor: sn.kind, dist: d };
+    if (!strict) return cand;                       // 街机：命中即完整，不需分级
+    if (!best || FOG_RANK[cand.level] < FOG_RANK[best.level]) best = cand;
+  }
+  return best;
+}
+
+function fogDegrade(level) {
+  const i = FOG_RANK[level];
+  return i === undefined ? null : (FOG_ORDER[i + 1] || null);   // null = 消失
+}
+
+/* ---------- 台账：初始化 / 重算 / 回合推进 / 日志 ---------- */
+
+/** 开局建台账：模式在此时锁定，级别与天气/地图规则一并快照；
+    侦查阶段获得的情报作为初始情报，标记来源与获取回合。 */
+function fogInit(map, wid, b) {
+  const level = modeCfg("fog").level;              // ← 唯一读表入口
+  const strict = level === "strict";
+  const rules = mapFogRules(map), fw = fogWeather(wid);
+  const bySide = {};
+  for (const s of b.order) bySide[s] = { contacts: {}, staticIntel: {}, log: [] };
+  b.fog = { level, strict, rules, weather: fw, bySide, live: {}, ew: null,
+            log: [], seq: 0, roundMark: 0, liveRound: 0 };
+  const mt = STATE.match;
+  for (const s of b.order) {
+    const st = mt.scout && mt.scout[s];
+    if (!st) continue;
+    for (const it of st.intel || []) {
+      if (it.kind !== "air") continue;
+      for (const f of it.found) {
+        const uid = f.side + "/" + f.unit;
+        bySide[s].contacts[uid] = {
+          level: strict ? "possible" : "marker", source: "侦察阶段·空中侦察",
+          gotRound: 1, sourceKind: "air", reportedCell: f.cell,
+        };
+        if (!strict) bySide[s].staticIntel[uid] = { cell: f.cell, source: "侦察阶段·空中侦察" };
+      }
+    }
+    for (const l of st.log || []) {
+      if (l.id !== "card") continue;
+      const uid = l.side + "/" + l.unit;
+      if (bySide[s].contacts[uid]) continue;
+      bySide[s].contacts[uid] = {
+        level: strict ? "rumor" : "marker",
+        source: "侦察阶段·情报卡（" + l.fieldCn + "）",
+        gotRound: 1, sourceKind: "card", reportedCell: mt.slots[l.side][l.unit],
+      };
+      if (!strict) bySide[s].staticIntel[uid] = { cell: mt.slots[l.side][l.unit], source: "侦察阶段·情报卡" };
+    }
+  }
+  fogRefresh(map, wid, b);
+  fogLogAll(map, wid, b);
+}
+
+/** 每次渲染前重算：移动后立即生效。实时目视接触刷新为当前回合；
+    侦查情报标记在街机下是静态叠加，不随视野实时更新。 */
+function fogRefresh(map, wid, b) {
+  const f = b.fog;
+  if (!f) return;
+  f.ew = fogEW(map, b);
+  for (const s of b.order) {
+    f.live[s] = fogVisibleCells(map, wid, b, s, f.rules, f.weather, f.strict);
+    if (!f.strict) continue;                     // 街机不写动态台账
+    for (const e of b.units) {
+      if (!e.alive || e.side === s) continue;
+      const hit = fogLiveContact(map, wid, b, s, e, f.rules, f.weather, true);
+      if (!hit) continue;
+      let lv = hit.level;
+      if (f.ew.active && f.ew.degradedSides.includes(s)) lv = fogDegrade(lv) || lv;
+      // 沙尘：空中侦察直接失效，无人机情报降为「传闻」
+      if (f.weather.sandstorm && (hit.sensor === "drone" || hit.sensor === "air")) lv = "rumor";
+      const rec = f.bySide[s].contacts[e.uid];
+      if (!rec || hit.level === "confirmed" || FOG_RANK[lv] < FOG_RANK[rec.level]) {
+        f.bySide[s].contacts[e.uid] = {
+          level: lv, source: hit.source, gotRound: b.round,
+          sourceKind: hit.sensor, reportedCell: e.cell,
+        };
+      }
+    }
+  }
+  f.liveRound = b.round;
+}
+
+/** 每大回合推进：确认→很可能→可能→传闻→消失；随后重新目视并写每方日志。 */
+function fogAdvanceRound(map, wid, b) {
+  const f = b.fog;
+  if (!f || f.roundMark === b.round) return;
+  f.roundMark = b.round;
+  if (f.strict) {
+    for (const s of b.order) {
+      const cs = f.bySide[s].contacts;
+      for (const uid of Object.keys(cs)) {
+        const next = fogDegrade(cs[uid].level);
+        if (next === null) delete cs[uid];
+        else cs[uid].level = next;
+      }
+    }
+  }
+  fogRefresh(map, wid, b);
+  fogLogAll(map, wid, b);
+}
+
+/** 每方每大回合一条迷雾日志：各级置信度情报列表 + 来源 + 时效，含地图 ID 与天气。 */
+function fogLogAll(map, wid, b) {
+  const f = b.fog;
+  const keys = f.strict ? FOG_ORDER : ["full", "marker", "unknown"];
+  for (const s of b.order) {
+    const lists = Object.fromEntries(keys.map((k) => [k, []]));
+    let noIntel = 0;
+    for (const e of b.units) {
+      if (!e.alive || e.side === s) continue;
+      if (!f.strict) {
+        const d = fogDisplayFor(map, wid, b, s, e);
+        const key = d.level === "full" ? "full" : (d.marker ? "marker" : "unknown");
+        lists[key].push({ uid: e.uid, cell: e.cell, source: d.source, age: 0 });
+        continue;
+      }
+      const rec = f.bySide[s].contacts[e.uid];
+      if (!rec) { noIntel++; continue; }
+      lists[rec.level].push({
+        uid: e.uid, type: UNIT_OF[e.type].name, cell: e.cell,
+        source: rec.source, gotRound: rec.gotRound, age: b.round - rec.gotRound,
+      });
+    }
+    const entry = {
+      seq: ++f.seq, round: b.round, side: s,
+      mapId: map.id, weather: wid, weatherName: f.weather.weatherName,
+      mode: f.level, ew: f.ew ? f.ew.note : "", ewActive: !!(f.ew && f.ew.active), lists, noIntel,
+      note: "各级置信度情报列表及来源",
+    };
+    f.log.push(entry);
+    f.bySide[s].log.push(entry);
+  }
+}
+
+/* ---------- 渲染口径：盘面 / 攻击预览 / 情报面板共用单一出口 ---------- */
+
+/** 该视角对某敌方单位「能显示什么」。街机二元，军推四级；缺情报时隐藏存在。 */
+function fogDisplayFor(map, wid, b, viewer, enemy) {
+  const f = b.fog;
+  if (!f) return { level: "full", style: "solid", text: UNIT_OF[enemy.type].abbr,
+                   showHp: true, showType: true, source: "推演未启用迷雾" };
+  if (!f.strict) {
+    const full = (f.live[viewer] || new Set()).has(enemy.cell);
+    const st = f.bySide[viewer].staticIntel[enemy.uid];
+    return {
+      level: full ? "full" : "unknown", style: full ? "solid" : "question",
+      text: full ? UNIT_OF[enemy.type].abbr : "?",
+      showHp: full, showType: full,
+      hpText: full ? enemy.hp + "/" + enemy.maxHp : null,
+      marker: st ? st.source : null,
+      source: full ? "本单位直接目视" : "视野外·未知接触",
+      age: 0, note: full ? "类型 + 精确 HP" : "只隐藏类型与 HP，不隐藏存在",
+    };
+  }
+  const rec = f.bySide[viewer].contacts[enemy.uid];
+  if (!rec) return { level: "none", style: "none", text: "", showHp: false,
+                     showType: false, age: 0, note: "无情报，严格迷雾隐藏存在" };
+  const c = FOG_CONF_OF[rec.level] || FOG_CONF_OF.rumor;
+  const age = b.round - rec.gotRound;
+  const byAir = rec.sourceKind === "air" || rec.sourceKind === "drone";
+  const showType = rec.level === "confirmed" || rec.level === "likely" ||
+                   (rec.level === "possible" && !byAir);
+  const showCount = rec.level === "possible" && byAir;
+  let supply = null;
+  if (rec.level === "confirmed") {
+    const hq = map.spawns && map.spawns[enemy.side] && cellById(map, map.spawns[enemy.side].hq);
+    const here = cellById(map, enemy.cell);
+    supply = hq && here && cubeDist(hq.cube, here.cube) <= logisticsOf(wid) ? "正常" : "脱离";
+  }
+  const count = showCount ? b.units.filter((u) => u.alive && u.side === enemy.side).length : null;
+  return {
+    level: rec.level, style: c.style, cn: c.cn, glyph: c.glyph,
+    text: rec.level === "rumor" ? "?" : showCount ? "×" + count : UNIT_OF[enemy.type].abbr,
+    showHp: rec.level === "confirmed", showType,
+    hpText: rec.level === "confirmed" ? enemy.hp + "/" + enemy.maxHp
+      : rec.level === "likely" ? Math.max(1, enemy.hp - 1) + "-" + Math.min(enemy.maxHp, enemy.hp + 1) : null,
+    supply, source: rec.source, gotRound: rec.gotRound, age,
+    textLong: rec.level === "rumor" ? "某区域可能有敌方活动" : null,
+    note: c.info,
+  };
+}
+
+function fogContactsOf(map, wid, b, side) {
+  if (!b.fog) return [];
+  return b.units.filter((u) => u.alive && u.side !== side)
+    .map((u) => Object.assign({ uid: u.uid, side: u.side, type: u.type, cell: u.cell },
+      fogDisplayFor(map, wid, b, side, u)));
+}
+
 /* ---------- 行动执行 ---------- */
 
 function startBattle(map) {
@@ -2849,6 +3349,7 @@ function startBattle(map) {
   };
   mt.phase = "battle";
   mt.covered = false;
+  fogInit(map, STATE.selected.weatherId, mt.battle);   // 3-D 迷雾台账（模式已锁定）
   mt.picking = false;
   mt.lastResult = null;
   let i = 0;
@@ -2963,6 +3464,7 @@ function endSideWindow(map) {
   const cap = roundsOf();
   if (b.round >= cap) { finishBattle(map, "大回合达上限 " + cap); return; }
   b.round++;
+  fogAdvanceRound(map, STATE.selected.weatherId, b);   // 情报衰减 + 每方每大回合迷雾日志
   for (const u of b.units) u.acted = false;
   let j = 0;
   while (j < b.order.length && isOutSide(b, b.order[j])) j++;
@@ -3097,6 +3599,11 @@ window.__LIB = {
   reachableOf, pathTo, doMove, doAttack, resolveAttack, previewAttack,
   settleVP, vpHolders, checkElimination, finishBattle, allActed, logRow,
   aliveUnits, isOutSide, survivorsOf, hpSumOf, unitByUid, cellById, cubeDist,
+  /* 3-D 战争迷雾 */
+  FOG_CONF, FOG_ORDER, FOG_VISION, FOG_DRONE_BONUS, FOG_EW, FOG_BLOCK_TERRAIN,
+  mapFogRules, fogWeather, fogVisionRadius, fogLineBlocked, fogEW, fogSensors,
+  fogVisibleCells, fogLiveContact, fogDegrade, fogInit, fogRefresh,
+  fogAdvanceRound, fogLogAll, fogDisplayFor, fogContactsOf,
 };
 
 </script>
