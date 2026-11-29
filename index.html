@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <link rel="icon" href="favicon.ico">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>现代预制地图库 · M01–M20</title>
+<title>The Bast Solder</title>
 <style>
   :root{
     --bg:#101419; --panel:#181e25; --panel2:#1f272f; --line:#2a3540;
@@ -200,6 +200,20 @@
   .foglog{display:flex;flex-direction:column;gap:3px;max-height:190px;overflow:auto}
   .fogl{display:flex;flex-wrap:wrap;gap:2px 10px;font-family:Consolas,monospace;font-size:10.5px;padding:4px 8px;background:#141a20;border-radius:3px}
   .fogl b{color:#dfe7ee}.fogl span{color:#aeb9c4;flex:1}.fogl i{color:#6f7c88;font-style:normal}
+  /* 3-B 后勤：补给点标记 / 弹药燃料数字条 / 状态圆点 / 全局提示 */
+  .depotlbl{font-family:Consolas,monospace;font-weight:700;font-size:8px;pointer-events:none}
+  .suprow{grid-column:1 / -1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin-top:3px;padding-top:3px;border-top:1px dotted #242e37;font-size:10px}
+  .supitem{display:inline-flex;align-items:center;gap:4px;color:#9fb4c6}
+  .supitem b{font-family:Consolas,monospace;color:#cfdae5}
+  .supitem.low b{color:#e0655a}
+  .supbar{display:inline-block;width:44px;height:5px;background:#0d1218;border:1px solid #2a3540;border-radius:3px;overflow:hidden}
+  .supbar>span{display:block;height:100%;background:#5cc08a}
+  .supitem.low .supbar>span{background:#e0655a}
+  .supna{color:#5f6d7a}
+  .supstate{font-size:10px;white-space:nowrap}
+  .supdim{color:#6f7c88;font-size:10px}
+  .supdetail{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;margin-top:6px;font-size:10px}
+  .supnotice{margin:6px 0 10px;padding:7px 10px;border:1px solid #e0655a;border-radius:4px;background:#2a1c1c;color:#f0a9a2;font-size:11px;line-height:1.6}
   .right .panel{margin-bottom:10px}
   .ph{font-size:11px;color:var(--dim);letter-spacing:.5px;margin-bottom:8px}
   .ph .dim{letter-spacing:0;margin-left:6px}
@@ -398,7 +412,7 @@
 <body>
 <div class="app">
   <header>
-    <h1>现代预制地图库<small>2010s—2030s · 虚构现代战场 · 全库 M01–M20</small></h1>
+    <h1>The Bast Solder<small>2010s—2030s · 虚构现代战场 · 全库 M01–M20</small></h1>
     <div class="hstat">
       <span>地图 <b>20</b> 张</span>
       <span>格数合计 <b>5455</b></span>
@@ -471,6 +485,10 @@
     <div class="panel hidden" id="fogpanel">
       <div class="panel-h"><span>战争迷雾 · 3-D</span><span class="dim">当前模式 / 情报置信度 / 时效 / 来源</span></div>
       <div class="panel-b" id="d-fog"></div>
+    </div>
+    <div class="panel hidden" id="supplypanel">
+      <div class="panel-h"><span>后勤状态 · 3-B</span><span class="dim">弹药 / 燃料 / 补给链 / 补给点 / 每大回合台账</span></div>
+      <div class="panel-b" id="d-supply"></div>
     </div>
     <div class="panel">
       <div class="panel-h">
@@ -1046,6 +1064,21 @@ function boardSVG(map, opts) {
     s += `<circle cx="${x}" cy="${y}" r="${(R * 0.335).toFixed(1)}" fill="none" stroke="${owner ? SIDE_COLOR[owner] : "#f4dfa4"}" stroke-width="${owner ? 3 : 1.9}" stroke-opacity=".95"/>`;
     s += `<rect x="${(x - R * 0.66).toFixed(1)}" y="${(y - R * 0.64).toFixed(1)}" width="${(R * 0.36).toFixed(1)}" height="${(R * 0.30).toFixed(1)}" rx="2.5" fill="#0f1418" fill-opacity=".82" stroke="#f4dfa4" stroke-width="0.9"/>`;
     s += `<text x="${(x - R * 0.48).toFixed(1)}" y="${(y - R * 0.42).toFixed(1)}" text-anchor="middle" class="vpn">${c.vpIndex}</text>`;
+  }
+
+  // 6.5 3-B 补给点（军推）：画在该方指挥部格，HP=3、不移动；
+  //     被占领显示占领方色 +「夺」，被摧毁显示灰色虚线框 +「✕」。
+  if (o.depots) {
+    for (const [side, d] of Object.entries(o.depots)) {
+      if (!d.cell) continue;
+      const c = map.cells.find((x) => x.id === d.cell);
+      if (!c) continue;
+      const x = G.cx(c.col, c.row), y = G.cy(c.col, c.row);
+      const col = d.destroyed ? "#59626c" : d.capturedBy ? SIDE_COLOR[d.capturedBy] : SIDE_COLOR[side];
+      const tag = d.destroyed ? "补✕" : d.capturedBy ? "补·夺" : "补 " + d.hp + "/" + d.maxHp;
+      s += `<rect x="${(x - R * 0.56).toFixed(1)}" y="${(y - R * 0.56).toFixed(1)}" width="${(R * 1.12).toFixed(1)}" height="${(R * 1.12).toFixed(1)}" rx="3" fill="none" stroke="${col}" stroke-width="${d.destroyed ? 1 : 2}" ${d.destroyed ? 'stroke-dasharray="3 3"' : ""} pointer-events="none"/>`;
+      s += `<text x="${x.toFixed(1)}" y="${(y - R * 0.62).toFixed(1)}" text-anchor="middle" class="depotlbl" fill="${col}">${tag}<title>${SIDE_CN[side]}补给点 · ${d.cell} · HP ${d.hp}/${d.maxHp}${d.capturedBy ? " · 被" + SIDE_CN[d.capturedBy] + "占领" : ""}${d.destroyed ? " · 已摧毁" : ""}</title></text>`;
+    }
   }
 
   // 7. 单位 / 部署标记
@@ -1757,6 +1790,7 @@ function renderDeploy() {
   renderSummary(map, wid);
   renderBattleLog(map, wid);
   renderFogPanel(map, wid);
+  renderSupplyPanel(map, wid);
   renderParams(map, wid);
 }
 
@@ -1804,12 +1838,15 @@ function renderBoard(map, wid) {
   let reveal = null;
   let hl = null;
   let vpCtrl = null;
+  let depots = null;
 
   if ((mt.phase === "battle" || mt.phase === "result") && mt.battle) {
     // 推演阶段：按 3-D 迷雾口径渲染。己方始终完整；敌方按当前模式的迷雾等级
     // 分支（街机二元 / 军推四级）。每次渲染都先 fogRefresh，移动后立即重算。
     const b = mt.battle;
     fogRefresh(map, wid, b);
+    supplyRefresh(map, wid, b);           // 3-B 补给回溯重算（移动后立即生效）
+    if (b.supply && b.supply.full) depots = b.supply.depots;  // 补给点玩法仅军推
     const viewer = curSide() || b.order[0];
     for (const u of b.units) {
       if (!u.alive) continue;
@@ -1876,7 +1913,7 @@ function renderBoard(map, wid) {
     }
   }
 
-  $("#d-board").innerHTML = boardSVG(map, { R: 32, revealed: reveal, marks: marks, hl, vpCtrl });
+  $("#d-board").innerHTML = boardSVG(map, { R: 32, revealed: reveal, marks: marks, hl, vpCtrl, depots });
   $("#d-board").classList.toggle("covered", mt.covered);
   $("#d-board").classList.toggle("picking", !!mt.picking);
   if (mt.covered) {
@@ -2096,6 +2133,7 @@ function renderBattlePanel(map, wid, box) {
       <span>${u.cell} · ${c ? c.terrainCn : "?"}</span>
       <em>HP ${u.hp}/${u.maxHp}</em>
       <i>${st}</i>
+      ${supplyRowHtml(supplyUnitView(map, wid, b, u))}
     </button>`;
   };
 
@@ -2109,6 +2147,12 @@ function renderBattlePanel(map, wid, box) {
     const rad = logisticsOf(wid);
     const oos = off > rad;
     const tgts = attackableOf(map, wid, b, su);
+    // 3-B：军推资源闸门 / 待命 / 请求补给 / 攻击补给点
+    const sv = supplyUnitView(map, wid, b, su);
+    const smFull = !!(sv && sv.full);
+    const gm = supplyGate(map, wid, b, su, "move");
+    const ga = supplyGate(map, wid, b, su, "attack");
+    const depTg = supplyDepotTargets(map, wid, b, su);
     detail = `
       <div class="binfo">
         <div><span>移动力</span><b>${mp}</b><em>${UNIT_OF[su.type].mp === null ? "天气派生 armorMove" : "单位基础"}</em></div>
@@ -2117,10 +2161,14 @@ function renderBattlePanel(map, wid, box) {
         <div class="wide"><span>所在格</span><b>${here.terrainCn}</b><em>被击中时守方防 ×${TERRAIN[here.terrain].defMul}</em></div>
       </div>
       <div class="btnrow">
-        <button class="primary sm" id="btn-move" ${b.mode === "move" ? "disabled" : ""}>移动</button>
-        <button class="primary sm" id="btn-atk" ${(!tgts.length || b.mode === "atk") ? "disabled" : ""}>攻击${tgts.length ? "（" + tgts.length + "）" : ""}</button>
+        <button class="primary sm" id="btn-move" ${(b.mode === "move" || !gm.ok) ? "disabled" : ""}>移动${!gm.ok ? "（燃料耗尽）" : ""}</button>
+        <button class="primary sm" id="btn-atk" ${(!tgts.length || b.mode === "atk" || !ga.ok) ? "disabled" : ""}>攻击${tgts.length ? "（" + tgts.length + "）" : ""}${!ga.ok ? "（弹药耗尽）" : ""}</button>
+        ${smFull ? `<button class="ghost sm" id="btn-wait">待命</button>
+        <button class="ghost sm" id="btn-resupply">请求补给</button>
+        ${depTg.map((t) => `<button class="ghost sm" data-depot="${t.side}">打${SIDE_CN[t.side]}补给点（HP${t.hp}）</button>`).join("")}` : ""}
         <button class="ghost sm" id="btn-deselect">取消选择</button>
       </div>
+      ${sv ? `<div class="supdetail">${supplyRowHtml(sv)}${smFull ? "" : `<span class="supdim">中断每大回合 HP −1</span>`}</div>` : ""}
       ${b.mode === "move" ? `<div class="pickhint">盘面点选绿色可达格 · 移动后本回合不能再攻击</div>` : ""}
       ${b.mode === "atk" ? `<div class="pickhint">盘面点选红色目标格</div>` : ""}
       ${tgts.length ? `<div class="tlist">${tgts.map((t) => {
@@ -2168,6 +2216,26 @@ function renderBattlePanel(map, wid, box) {
   if (ba) ba.addEventListener("click", () => { b.mode = "atk"; b.lastResult = null; renderDeploy(); });
   const bd = $("#btn-deselect");
   if (bd) bd.addEventListener("click", () => { b.sel = null; b.mode = "idle"; b.reach = null; renderDeploy(); });
+  // 3-B：待命 / 请求补给 / 攻击补给点（仅军推出现）
+  const bw = $("#btn-wait");
+  if (bw) bw.addEventListener("click", () => {
+    const u = unitByUid(b, b.sel); if (!u) return;
+    u.acted = true;
+    b.lastResult = { ok: true, msg: UNIT_OF[u.type].name + " 待命（本回合行动已消耗）" };
+    afterBattleAction(map, wid);
+  });
+  const br = $("#btn-resupply");
+  if (br) br.addEventListener("click", () => {
+    const u = unitByUid(b, b.sel); if (!u) return;
+    b.lastResult = supplyResupplyOne(map, wid, b, u);
+    afterBattleAction(map, wid);
+  });
+  $$("#d-action [data-depot]").forEach((el) => el.addEventListener("click", () => {
+    const u = unitByUid(b, b.sel); if (!u) return;
+    const res = doAttackDepot(map, wid, b, u, el.dataset.depot);
+    b.lastResult = { ok: res.ok, msg: res.msg };
+    afterBattleAction(map, wid);
+  }));
   $("#btn-endside").addEventListener("click", () => {
     const leftN = alive.filter((u) => !u.acted).length;
     if (leftN > 0 && !confirm("还有 " + leftN + " 个单位未行动，确定结束 " + SIDE_CN[side] + " 的本回合行动？")) return;
@@ -2577,6 +2645,54 @@ function renderFogPanel(map, wid) {
         <i>${e.mapId} / ${e.weather}${e.ewActive ? " · EW" : ""}</i></div>`).join("") : `<div class="dim">暂无</div>`}</div>`;
 }
 
+/** 3-B 后勤面板：模式 / 天气与地图规则 / 补给点 / 各单位资源与状态 / 每大回合日志。 */
+function renderSupplyPanel(map, wid) {
+  const panel = $("#supplypanel"), box = $("#d-supply");
+  if (!panel || !box) return;
+  const mt = STATE.match, b = mt && mt.battle;
+  if (!b || !b.supply || (mt.phase !== "battle" && mt.phase !== "result")) {
+    panel.classList.add("hidden"); return;
+  }
+  panel.classList.remove("hidden");
+  const sp = b.supply;
+  const notices = sp.notices.slice(-4).reverse();
+  const depotRows = b.order.map((s) => {
+    const d = sp.depots[s];
+    const state = d.destroyed ? "已摧毁" : d.capturedBy ? "被" + SIDE_CN[d.capturedBy] + "占领" : "正常";
+    const col = d.destroyed ? "#e0655a" : d.capturedBy ? "#e8c25c" : "#5cc08a";
+    return `<div class="rrow"><span style="color:${SIDE_COLOR[s]}">${SIDE_CN[s]}补给点</span>
+      <b>${d.cell || "—"}</b><span class="dim">HP ${d.hp}/${d.maxHp}</span>
+      <span style="color:${col}">${state}</span></div>`;
+  }).join("");
+  const unitRows = b.units.map((u) => {
+    const sv = supplyUnitView(map, wid, b, u);
+    return `<div class="fogi"><span>${SIDE_CN[u.side]} ${UNIT_OF[u.type].name} · ${u.cell}${u.alive ? "" : " · 已击毁"}</span>
+      <b>${sv ? sv.stateCn : "—"}</b><i>${sv ? supplyRowHtml(sv) : ""}</i></div>`;
+  }).join("");
+  const recent = sp.log.slice(-6).reverse().map((e) => {
+    const tally = e.units.reduce((a, u) => { a[u.stateCn] = (a[u.stateCn] || 0) + 1; return a; }, {});
+    const summary = Object.entries(tally).map(([k, v]) => k + " " + v).join(" · ");
+    return `<div class="fogl"><b>R${e.round}</b><span>${summary}</span>
+      <i>${e.mapId} / ${e.weather}${sp.full ? " · 弹药/燃料台账" : ""}</i></div>`;
+  }).join("");
+  box.innerHTML = `
+    <div class="ph">3-B 后勤状态 <span class="dim">${sp.full ? "军推 · 完整（弹药+燃料+补给链）" : "街机 · 简化（状态圆点）"}</span>
+      <span class="dim">第 ${b.round} 大回合</span></div>
+    ${notices.length ? `<div class="supnotice">⚠ ${notices.map((n) => "R" + n.round + " " + n.text).join("；")}</div>` : ""}
+    <div class="rgrid">
+      <div class="rrow"><span>后勤等级</span><b>${sp.level}</b><span class="dim">读 modeCfg("logistics")</span></div>
+      <div class="rrow"><span>天气</span><b>${sp.weather.weatherName}</b><span class="dim">${sp.weather.summary}</span></div>
+      <div class="rrow"><span>地图规则</span><b>${sp.rules.source}</b>
+        <span class="dim">回溯 ${sp.rules.traceDelta >= 0 ? "+" : ""}${sp.rules.traceDelta} · 过河 +${sp.rules.crossExtra}（${sp.rules.crossCells.length} 格）</span></div>
+      ${depotRows}
+    </div>
+    ${sp.rules.notes.length ? `<div class="note">${sp.rules.notes.join("；")}</div>` : ""}
+    <div class="foglogh">各单位资源与补给状态 <span class="dim">军推数字条 · 街机彩色圆点</span></div>
+    <div class="foglist"><div class="foggrp">${unitRows}</div></div>
+    <div class="foglogh">后勤日志 <span class="dim">每大回合各单位余量与状态 · 含地图 ID 与天气</span></div>
+    <div class="foglog">${recent || `<div class="dim">暂无</div>`}</div>`;
+}
+
 function renderParams(map, wid) {
   $("#d-params").textContent = JSON.stringify(buildParams(map, wid), null, 1);
 }
@@ -2643,6 +2759,15 @@ function buildParams(map, wid) {
         terrain: cellById(map, u.cell) ? cellById(map, u.cell).terrain : null,
         defMul: cellById(map, u.cell) ? TERRAIN[cellById(map, u.cell).terrain].defMul : null,
       })),
+      logistics: mt.battle.supply ? {
+        level: mt.battle.supply.level,
+        weather: mt.battle.supply.weather,
+        rules: mt.battle.supply.rules,
+        depots: mt.battle.supply.depots,
+        units: mt.battle.supply.units,
+        logCount: mt.battle.supply.log.length,
+        log: mt.battle.supply.log,
+      } : null,
       logCount: mt.battle.log.length,
       log: mt.battle.log,
     } : null,
@@ -2722,7 +2847,9 @@ function reachableOf(map, wid, b, unit) {
   const start = cellById(map, unit.cell);
   const empty = { budget: 0, reach: new Map(), prev: new Map(), out: new Set(), radius: 0 };
   if (!start) return empty;
-  const budget = movePointsOf(unit, wid);
+  // 3-B：街机紧张/中断使移动力 ×0.8 / ×0.5。倍率作用在预算上，
+  // 让「盘面可达格」与「doMove 判定」始终一致（军推恒 ×1）。
+  const budget = round2(movePointsOf(unit, wid) * supplyArcadeMul(b, unit));
   const occ = occupiedSet(b, unit.uid);
   const radius = logisticsOf(wid);
   const hq = cellById(map, map.spawns[unit.side].hq);
@@ -3315,6 +3442,348 @@ function fogContactsOf(map, wid, b, side) {
       fogDisplayFor(map, wid, b, side, u)));
 }
 
+/* ============================================================
+   后勤状态模块（3-B）
+   ------------------------------------------------------------
+   单一信源：modeCfg("logistics").level 决定分支，禁止在表外写死。
+     simple（街机）          → 三档补给状态 + 彩色圆点 + 攻/移倍率 + 中断 HP−1
+     full（军推 / 快速军推）  → 弹药 / 燃料 / 补给状态 + 补给链 + 补给点
+   设计边界与 3-D 迷雾一致：纯数据层（UNITS / resolveAttack / reachableOf）
+   一律不改；台账独立存 b.supply、日志独立存 b.supply.log，裁决修正只落在
+   行动执行层（doMove / doAttack），既有 12 字段裁决流水与纯函数断言零改动。
+   ============================================================ */
+
+/* ---------- 3-B 配置表 ---------- */
+
+/** 单位类型 → 后勤资源基数。步兵「不耗燃料」用 0 标记，界面显示「—」。 */
+const LOG_CONF = {
+  ammo:     { inf: 6, arm: 5, art: 4 },   // 弹药基数
+  ammoCost: { inf: 1, arm: 1, art: 2 },   // 每次攻击消耗（炮兵 2）
+  fuel:     { inf: 0, arm: 8, art: 3 },   // 燃料里程（步兵不耗）
+  fuelPerCell: 1,                          // 每移动 1 格消耗 1
+  traceNormal: 6, traceStrained: 10,       // 补给回溯 ≤6 正常 / ≤10 紧张 / >10 中断
+  resupply: { normal: 2, strained: 1, broken: 0 },  // 每大回合补充量（弹药/燃料各 +N）
+  depotHp: 3,                              // 补给点 HP，不移动
+  depotDestroyedResupply: 1,               // 摧毁后每大回合只补 +1
+  depotDestroyedTraceAdd: 2,               // 摧毁后补给状态判定 +2 消耗
+  lowRatio: 0.25,                          // 资源低于 25% 变红
+  arcadeMul: { normal: 1, strained: 0.8, broken: 0.5 }, // 街机紧张/中断 攻×移×
+  arcadeHpLoss: 1,                         // 街机中断每大回合 HP −1
+  crossExtra: 2,                           // 过河格（渡河）额外回溯消耗
+};
+/** 过河 / 渡河格：从地图 cells 真实读取，路径经过时额外消耗。 */
+const LOG_CROSS_TERRAIN = new Set(["ford", "wadi", "bridge", "culvert"]);
+const LOG_STATE = [
+  { key: "normal",   cn: "正常", color: "#5cc08a", glyph: "●" },
+  { key: "strained", cn: "紧张", color: "#e8c25c", glyph: "●" },
+  { key: "broken",   cn: "中断", color: "#e0655a", glyph: "●" },
+];
+const LOG_STATE_OF = Object.fromEntries(LOG_STATE.map((s) => [s.key, s]));
+
+/* ---------- 地图元数据（两模式共用） ---------- */
+
+/** 从地图元数据读取影响补给的特殊规则：后勤回溯修正 / 额外消耗 / 过河格。
+    special 是自由文本按关键词解析；过河格直接读 cells 里的真实地形格。 */
+function mapSupplyRules(map) {
+  const sp = map.special || {}, text = sp.text || "";
+  const r = { mapId: map.id, source: sp.name || "(无特殊规则)",
+    traceDelta: 0, crossExtra: 0, crossCells: [], notes: [] };
+  // 「后勤回溯消耗 −1（最低 1）」等：地图声明的回溯消耗修正
+  for (const raw of text.match(/后勤回溯消耗\s*[−＋+\-]\s*\d+/g) || []) {
+    const m = raw.match(/([−＋+\-])\s*(\d+)/);
+    r.traceDelta += (/[−\-]/.test(m[1]) ? -1 : 1) * Number(m[2]);
+    r.notes.push("地图规则：" + raw);
+  }
+  // 「渡河格额外消耗 2」/ 显式「额外消耗 N」
+  for (const raw of text.match(/额外消耗\s*\d+/g) || []) {
+    r.crossExtra += Number(raw.match(/\d+/)[0]);
+    r.notes.push("地图规则：" + raw);
+  }
+  // 过河格：渡口 / 桥梁 / 涵洞桥 / 干河床
+  r.crossCells = (map.cells || []).filter((c) => LOG_CROSS_TERRAIN.has(c.terrain)).map((c) => c.id);
+  if (r.crossCells.length) {
+    if (!r.crossExtra) r.crossExtra = LOG_CONF.crossExtra;  // 默认「渡河格额外消耗 2」
+    r.notes.push("地图元数据：含 " + r.crossCells.length + " 个过河格（渡口/桥梁/涵洞/干河床），补给回溯过河额外 +" + r.crossExtra);
+  }
+  return r;
+}
+
+/** 天气派生：天气表仍是唯一修正来源。降雨/降雪/高温 后勤回溯 +1；沙尘补给点补充量 −1。 */
+function supplyWeather(wid) {
+  const d = applyWeather(wid), w = weatherObj(wid);
+  const sandstorm = wid === "sandstorm";
+  const add = d.logistics - BASELINES.logistics;
+  return {
+    weatherId: wid, weatherName: w.name,
+    logisticsAdd: add, sandstorm, resupplyDelta: sandstorm ? -1 : 0,
+    summary: sandstorm ? "沙尘：补给点补充量 −1；后勤回溯 +" + add
+      : add ? "后勤回溯消耗 +" + add : "无后勤修正",
+  };
+}
+
+/* ---------- 补给回溯（带地形权重的 Dijkstra） ---------- */
+
+/** 从该方补给点到单位所在格的最小「补给回溯消耗」。
+    边权 = 地形进入消耗（含天气 nonRoadMoveAdd）+ 过河格额外消耗；
+    终点再叠加天气后勤修正、地图规则修正、补给点被摧毁/占领 +2。 */
+function supplyTrace(map, wid, b, unit, rules, sw, depot) {
+  const startId = depot && depot.cell;
+  const start = startId ? cellById(map, startId) : null;
+  if (!start) return Infinity;
+  const dist = new Map([[startId, 0]]), open = [[0, startId]];
+  const cross = new Set(rules.crossCells);
+  while (open.length) {
+    open.sort((a, c) => a[0] - c[0]);
+    const [cost, id] = open.shift();
+    if (cost > dist.get(id)) continue;
+    for (const nid of nbrIds(map, id)) {
+      const n = cellById(map, nid);
+      if (!n || !n.passable) continue;
+      const base = enterCostOf(n, wid);
+      if (base === null || base === undefined) continue;
+      const c = round2(cost + base + (cross.has(nid) ? rules.crossExtra : 0));
+      if (c < (dist.has(nid) ? dist.get(nid) : Infinity)) { dist.set(nid, c); open.push([c, nid]); }
+    }
+  }
+  const path = dist.get(unit.cell);
+  if (path === undefined) return Infinity;
+  const cut = depot && (depot.destroyed || depot.capturedBy) ? LOG_CONF.depotDestroyedTraceAdd : 0;
+  return round2(Math.max(0, path + sw.logisticsAdd + rules.traceDelta + cut));
+}
+function supplyStateOf(trace) {
+  if (!isFinite(trace) || trace > LOG_CONF.traceStrained) return "broken";
+  if (trace > LOG_CONF.traceNormal) return "strained";
+  return "normal";
+}
+
+/* ---------- 台账：初始化 / 重算 / 回合推进 / 日志 ---------- */
+
+function supplyInit(map, wid, b) {
+  const level = modeCfg("logistics").level;      // ← 唯一读表入口
+  const full = level === "full";
+  const rules = mapSupplyRules(map), sw = supplyWeather(wid);
+  const depots = {}, units = {};
+  for (const s of b.order) {
+    const hq = map.spawns && map.spawns[s] ? map.spawns[s].hq : null;
+    depots[s] = { side: s, cell: hq, hp: LOG_CONF.depotHp, maxHp: LOG_CONF.depotHp,
+      alive: hq != null, destroyed: false, capturedBy: null,
+      destroyedRound: null, capturedRound: null };
+  }
+  for (const u of b.units) {
+    const a = LOG_CONF.ammo[u.type], f = LOG_CONF.fuel[u.type];
+    units[u.uid] = { ammo: full ? a : null, ammoMax: a,
+      fuel: full ? f : null, fuelMax: f,
+      state: "normal", trace: 0, lastResupply: 0, lastSpend: null };
+  }
+  b.supply = { level, full, rules, weather: sw, depots, units,
+    log: [], notices: [], seq: 0, roundMark: 0 };
+  supplyRefresh(map, wid, b);
+  supplyLogAll(map, wid, b);
+}
+
+/** 每次渲染前重算：移动后立即生效；补给点占领按最后进入者判定。 */
+function supplyRefresh(map, wid, b) {
+  const sp = b.supply;
+  if (!sp) return;
+  // 补给点占领/摧毁是军推玩法；街机只有三档状态圆点，不受补给点占领影响。
+  if (sp.full) for (const s of b.order) {
+    const d = sp.depots[s];
+    if (!d.cell) continue;
+    const occ = b.units.filter((u) => u.alive && u.cell === d.cell).sort((a, c) => c.enterSeq - a.enterSeq);
+    const enemy = occ.find((u) => u.side !== s);
+    if (enemy && d.capturedBy !== enemy.side) {
+      d.capturedBy = enemy.side; d.capturedRound = b.round;
+      if (!d.destroyed) sp.notices.push({ round: b.round,
+        text: SIDE_CN[s] + "补给点被" + SIDE_CN[enemy.side] + "占领，补给线中断" });
+    } else if (!enemy) d.capturedBy = null;
+  }
+  for (const u of b.units) {
+    const rec = sp.units[u.uid];
+    if (!rec) continue;
+    if (!u.alive) { rec.state = "broken"; continue; }
+    rec.trace = supplyTrace(map, wid, b, u, sp.rules, sp.weather, sp.depots[u.side]);
+    rec.state = supplyStateOf(rec.trace);
+  }
+}
+
+/** 每大回合：军推按补给状态补充弹药/燃料；街机中断每回合 HP−1。 */
+function supplyAdvanceRound(map, wid, b) {
+  const sp = b.supply;
+  if (!sp || sp.roundMark === b.round) return;
+  sp.roundMark = b.round;
+  for (const u of b.units) {
+    const rec = sp.units[u.uid];
+    if (!rec || !u.alive) continue;
+    if (sp.full) {
+      const d = sp.depots[u.side];
+      let amount;
+      if (d.destroyed) amount = LOG_CONF.depotDestroyedResupply;
+      else if (d.capturedBy) amount = 0;
+      else amount = LOG_CONF.resupply[rec.state] || 0;
+      amount = Math.max(0, amount + sp.weather.resupplyDelta);
+      if (rec.ammo !== null) rec.ammo = Math.min(rec.ammoMax, rec.ammo + amount);
+      if (rec.fuel !== null && rec.fuelMax > 0) rec.fuel = Math.min(rec.fuelMax, rec.fuel + amount);
+      rec.lastResupply = amount;
+    } else if (rec.state === "broken") {
+      u.hp = Math.max(0, u.hp - LOG_CONF.arcadeHpLoss);
+      if (u.hp <= 0) u.alive = false;
+    }
+  }
+  supplyRefresh(map, wid, b);
+  supplyLogAll(map, wid, b);
+}
+
+/** 每大回合日志：各单位弹药/燃料余量与补给状态，含地图 ID 与天气。 */
+function supplyLogAll(map, wid, b) {
+  const sp = b.supply;
+  if (!sp) return;
+  const units = b.units.map((u) => {
+    const rec = sp.units[u.uid] || {};
+    return { uid: u.uid, side: u.side, type: UNIT_OF[u.type].name, cell: u.cell,
+      alive: u.alive, hp: u.hp, ammo: rec.ammo, ammoMax: rec.ammoMax,
+      fuel: rec.fuel, fuelMax: rec.fuelMax, state: rec.state,
+      stateCn: LOG_STATE_OF[rec.state] ? LOG_STATE_OF[rec.state].cn : "—",
+      trace: rec.trace, lastResupply: rec.lastResupply || 0 };
+  });
+  sp.log.push({ seq: ++sp.seq, round: b.round, mapId: map.id, weather: wid,
+    weatherName: sp.weather.weatherName, mode: sp.level,
+    depots: Object.fromEntries(b.order.map((s) => [s, { ...sp.depots[s] }])),
+    units, note: "每大回合各单位弹药/燃料余量与补给状态" });
+}
+
+/* ---------- 行动闸门与军推动作 ---------- */
+
+/** 军推下弹药/燃料归零时只能「待命」或「请求补给」。街机不拦截。 */
+function supplyGate(map, wid, b, unit, action) {
+  const sp = b.supply;
+  if (!sp || !sp.full) return { ok: true };
+  const rec = sp.units[unit.uid];
+  if (!rec) return { ok: true };
+  if (action === "attack" && rec.ammo !== null && rec.ammo < LOG_CONF.ammoCost[unit.type])
+    return { ok: false, msg: "弹药耗尽：只能「待命」或「请求补给」" };
+  if (action === "move" && rec.fuel !== null && rec.fuelMax > 0 && rec.fuel < LOG_CONF.fuelPerCell)
+    return { ok: false, msg: "燃料耗尽：只能「待命」或「请求补给」" };
+  return { ok: true };
+}
+/** 街机攻/移倍率：正常 1 / 紧张 0.8 / 中断 0.5。军推不叠此倍率。 */
+function supplyArcadeMul(b, unit) {
+  const sp = b.supply;
+  if (!sp || sp.full) return 1;
+  const rec = sp.units[unit.uid];
+  return rec ? LOG_CONF.arcadeMul[rec.state] : 1;
+}
+/** 请求补给：立即按当前状态给该单位补一次（消耗行动）。 */
+function supplyResupplyOne(map, wid, b, unit) {
+  const sp = b.supply;
+  if (!sp || !sp.full) return { ok: false, msg: "仅军推模式可请求补给" };
+  const rec = sp.units[unit.uid];
+  if (!rec) return { ok: false, msg: "无后勤台账" };
+  supplyRefresh(map, wid, b);
+  const d = sp.depots[unit.side];
+  let amount = d.destroyed ? LOG_CONF.depotDestroyedResupply
+    : d.capturedBy ? 0 : (LOG_CONF.resupply[rec.state] || 0);
+  amount = Math.max(0, amount + sp.weather.resupplyDelta);
+  if (rec.ammo !== null) rec.ammo = Math.min(rec.ammoMax, rec.ammo + amount);
+  if (rec.fuel !== null && rec.fuelMax > 0) rec.fuel = Math.min(rec.fuelMax, rec.fuel + amount);
+  rec.lastResupply = amount;
+  unit.acted = true;
+  logRow(map, wid, b, {
+    side: unit.side, action: "resupply", unit: UNIT_OF[unit.type].name,
+    from: unit.cell, to: unit.cell, raw: "请求补给",
+    terrainMod: "补给状态 " + LOG_STATE_OF[rec.state].cn + "（回溯 " + rec.trace + "）",
+    weatherMod: sp.weather.summary,
+    final: "弹药 +" + amount + " / 燃料 +" + amount,
+    note: "补给点 " + (d.cell || "—") + (d.destroyed ? "（已摧毁）" : d.capturedBy ? "（被占领）" : ""),
+  });
+  return { ok: true, msg: "请求补给完成：弹药/燃料各 +" + amount, amount };
+}
+/** 该单位能打到的敌方补给点（军推）。 */
+function supplyDepotTargets(map, wid, b, unit) {
+  const sp = b.supply;
+  if (!sp || !sp.full) return [];
+  const from = cellById(map, unit.cell);
+  if (!from) return [];
+  const R = attackRangeOf(unit, wid);
+  return b.order.filter((s) => s !== unit.side && sp.depots[s].cell && sp.depots[s].alive)
+    .map((s) => {
+      const d = sp.depots[s], c = cellById(map, d.cell);
+      return { side: s, cell: d.cell, hp: d.hp, dist: c ? cubeDist(from.cube, c.cube) : Infinity };
+    }).filter((t) => t.dist <= R);
+}
+/** 攻击补给点：HP=3，每次 −1；摧毁后写全局提示并让该方补给判定 +2。 */
+function doAttackDepot(map, wid, b, unit, targetSide) {
+  const sp = b.supply;
+  if (!sp || !sp.full) return { ok: false, msg: "仅军推模式可攻击补给点" };
+  const d = sp.depots[targetSide];
+  if (!d || !d.cell || !d.alive) return { ok: false, msg: "该方补给点不存在或已摧毁" };
+  if (targetSide === unit.side) return { ok: false, msg: "不能攻击己方补给点" };
+  const from = cellById(map, unit.cell), to = cellById(map, d.cell);
+  if (!from || !to) return { ok: false, msg: "格位无效" };
+  const dist = cubeDist(from.cube, to.cube), R = attackRangeOf(unit, wid);
+  if (dist > R) return { ok: false, msg: "超出射程（" + dist + " > " + R + "）" };
+  const gate = supplyGate(map, wid, b, unit, "attack");
+  if (!gate.ok) return gate;
+  const rec = sp.units[unit.uid];
+  if (rec && rec.ammo !== null) rec.ammo = Math.max(0, rec.ammo - LOG_CONF.ammoCost[unit.type]);
+  d.hp = Math.max(0, d.hp - 1);
+  unit.acted = true;
+  const destroyed = d.hp <= 0;
+  if (destroyed) {
+    d.alive = false; d.destroyed = true; d.destroyedRound = b.round;
+    sp.notices.push({ round: b.round,
+      text: SIDE_CN[targetSide] + "补给点被" + SIDE_CN[unit.side] + "摧毁！该方每大回合只补 +1，补给判定 +2 消耗" });
+    b.lastResult = { ok: true, msg: "【全局提示】" + SIDE_CN[targetSide] + "补给点已被摧毁" };
+  }
+  logRow(map, wid, b, {
+    side: unit.side, action: "depot", unit: UNIT_OF[unit.type].name,
+    from: unit.cell, to: d.cell,
+    raw: "攻击补给点（HP " + (d.hp + 1) + " → " + d.hp + "）",
+    terrainMod: "距离 " + dist + " / 射程 " + R,
+    weatherMod: sp.weather.summary,
+    final: destroyed ? "补给点摧毁" : "补给点余 HP " + d.hp + "/" + LOG_CONF.depotHp,
+    note: SIDE_CN[targetSide] + "补给点" + (destroyed ? " · 已摧毁，全局提示" : ""),
+  });
+  supplyRefresh(map, wid, b);
+  return { ok: true,
+    msg: destroyed ? SIDE_CN[targetSide] + "补给点被摧毁" : "命中补给点，余 HP " + d.hp + "/" + LOG_CONF.depotHp,
+    destroyed };
+}
+
+/** 渲染层统一取数：数字条 / 圆点 / 低量红线 / 攻移倍率。 */
+function supplyUnitView(map, wid, b, unit) {
+  const sp = b.supply;
+  if (!sp) return null;
+  const rec = sp.units[unit.uid];
+  if (!rec) return null;
+  const st = LOG_STATE_OF[rec.state] || LOG_STATE_OF.normal;
+  const low = (cur, max) => max > 0 && cur !== null && cur / max < LOG_CONF.lowRatio;
+  const mul = sp.full ? 1 : LOG_CONF.arcadeMul[rec.state];
+  return {
+    level: sp.level, full: sp.full, state: rec.state, stateCn: st.cn,
+    color: st.color, glyph: st.glyph, trace: rec.trace,
+    ammo: rec.ammo, ammoMax: rec.ammoMax, ammoLow: low(rec.ammo, rec.ammoMax),
+    fuel: rec.fuel, fuelMax: rec.fuelMax, fuelLow: low(rec.fuel, rec.fuelMax),
+    atkMul: mul, moveMul: mul, lastResupply: rec.lastResupply || 0,
+  };
+}
+
+/** 单位卡片上的后勤行：军推显示弹药/燃料数字条（低于 25% 变红），街机显示彩色状态圆点。 */
+function supplyRowHtml(sv) {
+  if (!sv) return "";
+  if (sv.full) {
+    const bar = (cur, max, low, cn) => {
+      if (max <= 0 || cur === null) return `<span class="supna">${cn} —</span>`;
+      const pct = Math.max(0, Math.min(100, Math.round(cur / max * 100)));
+      return `<span class="supitem${low ? " low" : ""}">${cn} <b>${cur}/${max}</b><span class="supbar"><span style="width:${pct}%"></span></span></span>`;
+    };
+    return `<span class="suprow">${bar(sv.ammo, sv.ammoMax, sv.ammoLow, "弹")}` +
+      `${bar(sv.fuel, sv.fuelMax, sv.fuelLow, "燃")}` +
+      `<span class="supstate" style="color:${sv.color}">${sv.glyph} ${sv.stateCn} · 回溯 ${sv.trace}</span></span>`;
+  }
+  return `<span class="suprow"><span class="supstate" style="color:${sv.color}">${sv.glyph} 补给${sv.stateCn}</span>` +
+    `<span class="supdim">回溯 ${sv.trace} · 攻/移 ×${sv.atkMul}</span></span>`;
+}
+
 /* ---------- 行动执行 ---------- */
 
 function startBattle(map) {
@@ -3349,7 +3818,8 @@ function startBattle(map) {
   };
   mt.phase = "battle";
   mt.covered = false;
-  fogInit(map, STATE.selected.weatherId, mt.battle);   // 3-D 迷雾台账（模式已锁定）
+  fogInit(map, STATE.selected.weatherId, mt.battle);      // 3-D 迷雾台账（模式已锁定）
+  supplyInit(map, STATE.selected.weatherId, mt.battle);   // 3-B 后勤台账（模式已锁定）
   mt.picking = false;
   mt.lastResult = null;
   let i = 0;
@@ -3360,10 +3830,17 @@ function startBattle(map) {
 
 /** 移动。成功即消耗该单位本回合行动。 */
 function doMove(map, wid, b, unit, toId) {
+  // 3-B：军推燃料归零 → 只能待命/请求补给
+  const gate = supplyGate(map, wid, b, unit, "move");
+  if (!gate.ok) return gate;
   const r = reachableOf(map, wid, b, unit);
   const info = r.reach.get(toId);
   if (!info) return { ok: false, msg: "该格不在本回合可达范围内" };
   if (toId === unit.cell) return { ok: false, msg: "原地不动不需要消耗行动" };
+  // 3-B 街机：紧张/中断的移动力折减已在 reachableOf 的预算里生效，
+  // 因此 r.reach 只含折减后能到达的格，执行层不再二次判定，避免 UI 与结果不一致。
+  const mul = supplyArcadeMul(b, unit);
+  const effBudget = r.budget;
   const path = pathTo(r.prev, unit.cell, toId);
   const from = unit.cell;
   const fromC = cellById(map, from);
@@ -3380,18 +3857,34 @@ function doMove(map, wid, b, unit, toId) {
   unit.enterSeq = ++b.seq;
   unit.acted = true;
 
+  // 3-B 军推：每移动 1 格耗燃料 1，过河格按地图元数据额外消耗
+  const sp = b.supply;
+  let fuelUsed = 0;
+  if (sp && sp.full) {
+    const rec = sp.units[unit.uid];
+    if (rec && rec.fuel !== null && rec.fuelMax > 0) {
+      const cross = new Set(sp.rules.crossCells);
+      fuelUsed = path.length + path.reduce((a, id) => a + (cross.has(id) ? sp.rules.crossExtra : 0), 0);
+      rec.fuel = Math.max(0, rec.fuel - fuelUsed);
+      rec.lastSpend = { action: "move", fuel: fuelUsed };
+    }
+  }
+  supplyRefresh(map, wid, b);
+
   const wParts = [];
   const d = applyWeather(wid);
   if (d.nonRoadMoveAdd) wParts.push("非道路+" + d.nonRoadMoveAdd);
   if (info.out) wParts.push("脱离后勤半径（>" + r.radius + " 格）+" + LOG_PENALTY);
+  if (mul < 1) wParts.push("3-B 补给紧张/中断 移动力 ×" + mul + "（" + round2(movePointsOf(unit, wid)) + " → " + effBudget + "）");
+  if (fuelUsed) wParts.push("3-B 燃料 −" + fuelUsed);
 
   logRow(map, wid, b, {
     side: unit.side, action: "move", unit: UNIT_OF[unit.type].name,
     from, to: toId,
-    raw: "移动力 " + r.budget,
+    raw: "移动力 " + effBudget,
     terrainMod: detail.join(" → "),
     weatherMod: wParts.length ? wParts.join("；") : "无",
-    final: "消耗 " + info.cost + " / " + r.budget + "（余 " + round2(r.budget - info.cost) + "）",
+    final: "消耗 " + info.cost + " / " + effBudget + "（余 " + round2(effBudget - info.cost) + "）",
     note: fromC.terrainCn + " → " + toC.terrainCn + "，" + path.length + " 格",
   });
 
@@ -3404,6 +3897,9 @@ function doMove(map, wid, b, unit, toId) {
 
 /** 攻击。成功即消耗该单位本回合行动。 */
 function doAttack(map, wid, b, unit, targetUid) {
+  // 3-B：军推弹药归零 → 只能待命/请求补给
+  const gate = supplyGate(map, wid, b, unit, "attack");
+  if (!gate.ok) return gate;
   const tgt = unitByUid(b, targetUid);
   if (!tgt || !tgt.alive) return { ok: false, msg: "目标已不存在" };
   if (tgt.side === unit.side) return { ok: false, msg: "不能攻击己方单位" };
@@ -3414,10 +3910,26 @@ function doAttack(map, wid, b, unit, targetUid) {
   if (dist > R) return { ok: false, msg: "超岀射程（距离 " + dist + " > 射程 " + R + "）" };
 
   const r = resolveAttack(map, wid, unit, tgt);
-  tgt.hp = Math.max(0, tgt.hp - r.dmg);
+  // 3-B 街机：紧张/中断使攻击 ×0.8 / ×0.5（只作用于执行层，纯函数 resolveAttack 不变）
+  const mul = supplyArcadeMul(b, unit);
+  const finalDmg = Math.max(1, Math.round(r.dmg * mul));
+  tgt.hp = Math.max(0, tgt.hp - finalDmg);
   const killed = tgt.hp <= 0;
   if (killed) tgt.alive = false;
   unit.acted = true;
+
+  // 3-B 军推：每次攻击消耗弹药（炮兵 2）
+  const sp = b.supply;
+  let ammoUsed = 0;
+  if (sp && sp.full) {
+    const rec = sp.units[unit.uid];
+    if (rec && rec.ammo !== null) {
+      ammoUsed = LOG_CONF.ammoCost[unit.type];
+      rec.ammo = Math.max(0, rec.ammo - ammoUsed);
+      rec.lastSpend = { action: "attack", ammo: ammoUsed };
+    }
+  }
+  supplyRefresh(map, wid, b);
 
   logRow(map, wid, b, {
     side: unit.side, action: "attack", unit: r.atkType,
@@ -3425,8 +3937,9 @@ function doAttack(map, wid, b, unit, targetUid) {
     raw: "攻 " + r.atkBase + " − 防 " + r.defBase + " = " + round2(r.atkBase - r.defBase) +
       "（射程 " + dist + "/" + R + "）",
     terrainMod: r.terrainMod,
-    weatherMod: r.weatherMod,
-    final: "伤害 " + r.dmg + "（×" + r.roll + "）" + (killed ? " · 击毁" : "") +
+    weatherMod: r.weatherMod + (mul < 1 ? "；3-B 补给紧张/中断 攻击 ×" + mul : "") +
+      (ammoUsed ? "；3-B 弹药 −" + ammoUsed : ""),
+    final: "伤害 " + finalDmg + "（×" + r.roll + "）" + (killed ? " · 击毁" : "") +
       "；目标余 " + tgt.hp + "/" + tgt.maxHp,
     note: r.atkType + "@" + r.atkTerrain + " → " + r.defType + "@" + r.defTerrain +
       "（修正后攻 " + r.effAtk + " 对 防 " + r.effDef + "）",
@@ -3434,9 +3947,10 @@ function doAttack(map, wid, b, unit, targetUid) {
 
   return {
     ok: true,
-    msg: r.atkType + " 打 " + r.defType + "：" + r.dmg + " 伤害" +
+    msg: r.atkType + " 打 " + r.defType + "：" + finalDmg + " 伤害" +
       (killed ? "，目标被击毁" : "，目标余 " + tgt.hp + " HP") +
-      (r.commsFail ? "（通信中断，攻 −" + COMMS_PENALTY + "）" : ""),
+      (r.commsFail ? "（通信中断，攻 −" + COMMS_PENALTY + "）" : "") +
+      (mul < 1 ? "（3-B 补给 ×" + mul + "）" : ""),
     killed,
   };
 }
@@ -3464,7 +3978,8 @@ function endSideWindow(map) {
   const cap = roundsOf();
   if (b.round >= cap) { finishBattle(map, "大回合达上限 " + cap); return; }
   b.round++;
-  fogAdvanceRound(map, STATE.selected.weatherId, b);   // 情报衰减 + 每方每大回合迷雾日志
+  fogAdvanceRound(map, STATE.selected.weatherId, b);      // 情报衰减 + 每方每大回合迷雾日志
+  supplyAdvanceRound(map, STATE.selected.weatherId, b);   // 补给链补充 / 街机中断 HP−1 + 后勤日志
   for (const u of b.units) u.acted = false;
   let j = 0;
   while (j < b.order.length && isOutSide(b, b.order[j])) j++;
@@ -3604,6 +4119,12 @@ window.__LIB = {
   mapFogRules, fogWeather, fogVisionRadius, fogLineBlocked, fogEW, fogSensors,
   fogVisibleCells, fogLiveContact, fogDegrade, fogInit, fogRefresh,
   fogAdvanceRound, fogLogAll, fogDisplayFor, fogContactsOf,
+  /* 3-B 后勤状态 */
+  LOG_CONF, LOG_STATE, LOG_STATE_OF, LOG_CROSS_TERRAIN,
+  mapSupplyRules, supplyWeather, supplyTrace, supplyStateOf,
+  supplyInit, supplyRefresh, supplyAdvanceRound, supplyLogAll,
+  supplyGate, supplyArcadeMul, supplyResupplyOne, supplyDepotTargets,
+  doAttackDepot, supplyUnitView, supplyRowHtml,
 };
 
 </script>
