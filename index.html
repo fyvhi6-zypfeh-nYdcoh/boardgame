@@ -214,6 +214,16 @@
   .supdim{color:#6f7c88;font-size:10px}
   .supdetail{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;margin-top:6px;font-size:10px}
   .supnotice{margin:6px 0 10px;padding:7px 10px;border:1px solid #e0655a;border-radius:4px;background:#2a1c1c;color:#f0a9a2;font-size:11px;line-height:1.6}
+  .cmdrow{display:block;font-size:10px;margin-top:3px;color:#9fb4c6}
+  .cmdrow.cmdok{color:#5cc08a}.cmdrow.cmddown{color:#e8c25c}.cmdrow.cmdrogue{color:#e0655a;font-weight:700}
+  .hqlbl{font-family:Consolas,monospace;font-weight:700;font-size:8px;pointer-events:none}
+  .cmdinfo{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:6px;padding:6px 8px;border:1px solid var(--line);border-radius:4px;background:#141a20;font-size:10.5px;color:#aeb9c4}
+  .cmdinfo b{color:#dfe7ee;font-family:Consolas,monospace}
+  .cmdinfo .cmdbad{color:#e0655a}
+  .cmdnotice{margin:6px 0 10px;padding:7px 10px;border:1px solid #e8c25c;border-radius:4px;background:#2a2418;color:#f0d9a2;font-size:11px;line-height:1.6}
+  .cmdqueue{display:flex;flex-direction:column;gap:3px;max-height:150px;overflow:auto}
+  .cmdq{display:flex;flex-wrap:wrap;gap:2px 10px;font-family:Consolas,monospace;font-size:10.5px;padding:4px 8px;background:#141a20;border-radius:3px}
+  .cmdq b{color:#f4dfa4}.cmdq span{color:#aeb9c4;flex:1}.cmdq i{color:#6f7c88;font-style:normal}
   .right .panel{margin-bottom:10px}
   .ph{font-size:11px;color:var(--dim);letter-spacing:.5px;margin-bottom:8px}
   .ph .dim{letter-spacing:0;margin-left:6px}
@@ -489,6 +499,10 @@
     <div class="panel hidden" id="supplypanel">
       <div class="panel-h"><span>后勤状态 · 3-B</span><span class="dim">弹药 / 燃料 / 补给链 / 补给点 / 每大回合台账</span></div>
       <div class="panel-b" id="d-supply"></div>
+    </div>
+    <div class="panel hidden" id="cmdpanel">
+      <div class="panel-h"><span>指挥降级 · 3-C</span><span class="dim">指挥链 / 命令延迟与丢失 / 通信干扰 / 失控状态</span></div>
+      <div class="panel-b" id="d-cmd"></div>
     </div>
     <div class="panel">
       <div class="panel-h">
@@ -1078,6 +1092,20 @@ function boardSVG(map, opts) {
       const tag = d.destroyed ? "补✕" : d.capturedBy ? "补·夺" : "补 " + d.hp + "/" + d.maxHp;
       s += `<rect x="${(x - R * 0.56).toFixed(1)}" y="${(y - R * 0.56).toFixed(1)}" width="${(R * 1.12).toFixed(1)}" height="${(R * 1.12).toFixed(1)}" rx="3" fill="none" stroke="${col}" stroke-width="${d.destroyed ? 1 : 2}" ${d.destroyed ? 'stroke-dasharray="3 3"' : ""} pointer-events="none"/>`;
       s += `<text x="${x.toFixed(1)}" y="${(y - R * 0.62).toFixed(1)}" text-anchor="middle" class="depotlbl" fill="${col}">${tag}<title>${SIDE_CN[side]}补给点 · ${d.cell} · HP ${d.hp}/${d.maxHp}${d.capturedBy ? " · 被" + SIDE_CN[d.capturedBy] + "占领" : ""}${d.destroyed ? " · 已摧毁" : ""}</title></text>`;
+    }
+  }
+
+  // 6.6 3-C 指挥部状态：外圈状态环 + 右上角 HP 徽标（与补给点矩形框区分，避开上方标签）
+  if (o.cmdHq) {
+    for (const [side, h] of Object.entries(o.cmdHq)) {
+      if (!h.cell) continue;
+      const c = map.cells.find((x) => x.id === h.cell);
+      if (!c) continue;
+      const x = G.cx(c.col, c.row), y = G.cy(c.col, c.row);
+      const col = h.destroyed ? "#59626c" : h.capturedBy ? SIDE_COLOR[h.capturedBy] : SIDE_COLOR[side];
+      const tag = h.destroyed ? "指✕" : h.capturedBy ? "指·夺" : "指 " + h.hp + "/" + h.maxHp;
+      s += `<polygon points="${hexPts(x, y, R - 4)}" fill="none" stroke="${col}" stroke-width="${h.destroyed ? 1 : 2.2}" ${h.destroyed ? 'stroke-dasharray="4 3"' : ""} pointer-events="none"/>`;
+      s += `<text x="${(x + R * 0.40).toFixed(1)}" y="${(y - R * 0.60).toFixed(1)}" text-anchor="middle" class="hqlbl" fill="${col}">${tag}<title>${SIDE_CN[side]}指挥部 · ${h.cell} · HP ${h.hp}/${h.maxHp} · 移动 ${h.move} · 不攻击${h.capturedBy ? " · 被" + SIDE_CN[h.capturedBy] + "占领" : ""}${h.destroyed ? " · 已摧毁" : ""}</title></text>`;
     }
   }
 
@@ -1791,6 +1819,7 @@ function renderDeploy() {
   renderBattleLog(map, wid);
   renderFogPanel(map, wid);
   renderSupplyPanel(map, wid);
+  renderCmdPanel(map, wid);
   renderParams(map, wid);
 }
 
@@ -1844,6 +1873,7 @@ function renderBoard(map, wid) {
     // 推演阶段：按 3-D 迷雾口径渲染。己方始终完整；敌方按当前模式的迷雾等级
     // 分支（街机二元 / 军推四级）。每次渲染都先 fogRefresh，移动后立即重算。
     const b = mt.battle;
+    cmdRefresh(map, wid, b);              // 3-C 指挥部占领 / 通信干扰（须在迷雾刷新之前）
     fogRefresh(map, wid, b);
     supplyRefresh(map, wid, b);           // 3-B 补给回溯重算（移动后立即生效）
     if (b.supply && b.supply.full) depots = b.supply.depots;  // 补给点玩法仅军推
@@ -1913,7 +1943,8 @@ function renderBoard(map, wid) {
     }
   }
 
-  $("#d-board").innerHTML = boardSVG(map, { R: 32, revealed: reveal, marks: marks, hl, vpCtrl, depots });
+  $("#d-board").innerHTML = boardSVG(map, { R: 32, revealed: reveal, marks: marks, hl, vpCtrl, depots,
+    cmdHq: (mt.battle && mt.battle.cmd) ? mt.battle.cmd.hq : null });
   $("#d-board").classList.toggle("covered", mt.covered);
   $("#d-board").classList.toggle("picking", !!mt.picking);
   if (mt.covered) {
@@ -2134,6 +2165,7 @@ function renderBattlePanel(map, wid, box) {
       <em>HP ${u.hp}/${u.maxHp}</em>
       <i>${st}</i>
       ${supplyRowHtml(supplyUnitView(map, wid, b, u))}
+      ${cmdRowHtml(b, u)}
     </button>`;
   };
 
@@ -2153,6 +2185,16 @@ function renderBattlePanel(map, wid, box) {
     const gm = supplyGate(map, wid, b, su, "move");
     const ga = supplyGate(map, wid, b, su, "attack");
     const depTg = supplyDepotTargets(map, wid, b, su);
+    const hqTg = cmdHqTargets(map, wid, b, su);
+    const cv = b.cmd;
+    const cmdInfo = cv ? `<div class="cmdinfo">
+        <span>指挥等级 <b>${cv.level}</b></span>
+        <span>命令延迟 <b>${cmdDelayFor(b, su)}</b></span>
+        <span>丢失率 <b>${cmdLossRate(b, su)}%</b></span>
+        <span>通信中断 <b>${cmdCommsFailRate(b, side, wid)}%</b></span>
+        ${cmdHqDown(b, side) ? `<span class="cmdbad">指挥链瘫痪</span>` : ""}
+        ${cv.c3 && cv.queue.length ? `<span class="dim">队列 ${cv.queue.filter((q) => !q.executed && !q.lost).length} 条待执行</span>` : ""}
+      </div>` : "";
     detail = `
       <div class="binfo">
         <div><span>移动力</span><b>${mp}</b><em>${UNIT_OF[su.type].mp === null ? "天气派生 armorMove" : "单位基础"}</em></div>
@@ -2166,9 +2208,11 @@ function renderBattlePanel(map, wid, box) {
         ${smFull ? `<button class="ghost sm" id="btn-wait">待命</button>
         <button class="ghost sm" id="btn-resupply">请求补给</button>
         ${depTg.map((t) => `<button class="ghost sm" data-depot="${t.side}">打${SIDE_CN[t.side]}补给点（HP${t.hp}）</button>`).join("")}` : ""}
+        ${hqTg.map((t) => `<button class="ghost sm" data-hq="${t.side}">打${SIDE_CN[t.side]}指挥部（HP${t.hp}）</button>`).join("")}
         <button class="ghost sm" id="btn-deselect">取消选择</button>
       </div>
       ${sv ? `<div class="supdetail">${supplyRowHtml(sv)}${smFull ? "" : `<span class="supdim">中断每大回合 HP −1</span>`}</div>` : ""}
+      ${cmdInfo}
       ${b.mode === "move" ? `<div class="pickhint">盘面点选绿色可达格 · 移动后本回合不能再攻击</div>` : ""}
       ${b.mode === "atk" ? `<div class="pickhint">盘面点选红色目标格</div>` : ""}
       ${tgts.length ? `<div class="tlist">${tgts.map((t) => {
@@ -2220,19 +2264,24 @@ function renderBattlePanel(map, wid, box) {
   const bw = $("#btn-wait");
   if (bw) bw.addEventListener("click", () => {
     const u = unitByUid(b, b.sel); if (!u) return;
-    u.acted = true;
-    b.lastResult = { ok: true, msg: UNIT_OF[u.type].name + " 待命（本回合行动已消耗）" };
+    b.lastResult = cmdSubmit(map, wid, b, u, "wait", {});
     afterBattleAction(map, wid);
   });
   const br = $("#btn-resupply");
   if (br) br.addEventListener("click", () => {
     const u = unitByUid(b, b.sel); if (!u) return;
-    b.lastResult = supplyResupplyOne(map, wid, b, u);
+    b.lastResult = cmdSubmit(map, wid, b, u, "resupply", {});
     afterBattleAction(map, wid);
   });
   $$("#d-action [data-depot]").forEach((el) => el.addEventListener("click", () => {
     const u = unitByUid(b, b.sel); if (!u) return;
-    const res = doAttackDepot(map, wid, b, u, el.dataset.depot);
+    const res = cmdSubmit(map, wid, b, u, "depot", { targetSide: el.dataset.depot });
+    b.lastResult = { ok: res.ok, msg: res.msg };
+    afterBattleAction(map, wid);
+  }));
+  $$("#d-action [data-hq]").forEach((el) => el.addEventListener("click", () => {
+    const u = unitByUid(b, b.sel); if (!u) return;
+    const res = cmdSubmit(map, wid, b, u, "hq", { targetSide: el.dataset.hq });
     b.lastResult = { ok: res.ok, msg: res.msg };
     afterBattleAction(map, wid);
   }));
@@ -2254,7 +2303,7 @@ function bindBattleClicks(map, wid, wrap) {
       const su = b.sel ? unitByUid(b, b.sel) : null;
 
       if (b.mode === "move" && b.reach && su && b.reach.reach.has(id) && id !== su.cell) {
-        b.lastResult = doMove(map, wid, b, su, id);
+        b.lastResult = cmdSubmit(map, wid, b, su, "move", { toId: id });   // 3-C 统一命令入口
         b.sel = null; b.mode = "idle"; b.reach = null;
         afterBattleAction(map, wid);
         return;
@@ -2262,7 +2311,7 @@ function bindBattleClicks(map, wid, wrap) {
       if (b.mode === "atk" && su) {
         const tgt = b.units.find((u) => u.alive && u.side !== su.side && u.cell === id);
         if (tgt) {
-          b.lastResult = doAttack(map, wid, b, su, tgt.uid);
+          b.lastResult = cmdSubmit(map, wid, b, su, "attack", { targetUid: tgt.uid });  // 3-C
           b.sel = null; b.mode = "idle";
           afterBattleAction(map, wid);
           return;
@@ -2270,6 +2319,10 @@ function bindBattleClicks(map, wid, wrap) {
       }
       const own = b.units.find((u) => u.alive && u.side === side && u.cell === id);
       if (own) {
+        if (cmdIsRogue(b, own)) {           // 3-C 失控单位玩家无法直接控制
+          b.lastResult = { ok: false, msg: UNIT_OF[own.type].name + " 已失控，由 AI 自主行动" };
+          renderDeploy(); return;
+        }
         if (own.acted) {
           b.lastResult = { ok: false, msg: UNIT_OF[own.type].name + " 本大回合已经行动过了" };
           renderDeploy();
@@ -2767,6 +2820,16 @@ function buildParams(map, wid) {
         units: mt.battle.supply.units,
         logCount: mt.battle.supply.log.length,
         log: mt.battle.supply.log,
+      } : null,
+      command: mt.battle.cmd ? {
+        level: mt.battle.cmd.level,
+        weather: mt.battle.cmd.weather,
+        hq: mt.battle.cmd.hq,
+        chain: mt.battle.cmd.chain,
+        ew: mt.battle.cmd.ew,
+        queueCount: mt.battle.cmd.queue.length,
+        logCount: mt.battle.cmd.log.length,
+        log: mt.battle.cmd.log,
       } : null,
       logCount: mt.battle.log.length,
       log: mt.battle.log,
@@ -3313,6 +3376,8 @@ function fogRefresh(map, wid, b) {
   if (!f) return;
   f.ew = fogEW(map, b);
   for (const s of b.order) {
+    // 3-C 街机：指挥部被毁 → 迷雾冻结，保留被毁前已获情报，不再实时刷新
+    if (cmdFogFrozen(b, s)) { f.live[s] = f.live[s] || new Set(); continue; }
     f.live[s] = fogVisibleCells(map, wid, b, s, f.rules, f.weather, f.strict);
     if (!f.strict) continue;                     // 街机不写动态台账
     for (const e of b.units) {
@@ -3321,6 +3386,8 @@ function fogRefresh(map, wid, b) {
       if (!hit) continue;
       let lv = hit.level;
       if (f.ew.active && f.ew.degradedSides.includes(s)) lv = fogDegrade(lv) || lv;
+      // 3-C 联动：通信塔/电子战设施被敌方控制时，受干扰方情报置信度整体降 1 级
+      if (cmdJamSides(map, b).includes(s)) lv = fogDegrade(lv) || lv;
       // 沙尘：空中侦察直接失效，无人机情报降为「传闻」
       if (f.weather.sandstorm && (hit.sensor === "drone" || hit.sensor === "air")) lv = "rumor";
       const rec = f.bySide[s].contacts[e.uid];
@@ -3784,6 +3851,498 @@ function supplyRowHtml(sv) {
     `<span class="supdim">回溯 ${sv.trace} · 攻/移 ×${sv.atkMul}</span></span>`;
 }
 
+/* ============================================================
+   指挥降级模块（3-C）
+   ------------------------------------------------------------
+   单一信源：modeCfg("command").level 决定分支，禁止在表外写死。
+     weak（街机）          → 每方 1 指挥部 HP5；被毁 = 30% 行动失败 / 迷雾冻结 / 仅降攻
+     c3（军推 / 快速军推）  → 两级指挥链 + 命令队列（延迟 / 丢失）+ 通信干扰 + 失控 AI
+   设计边界与 3-D / 3-B 一致：纯数据层（b.units / resolveAttack / reachableOf /
+   doMove / doAttack）零改动；台账独立存 b.cmd、日志独立存 b.cmd.log。
+   修正只落在统一命令入口 cmdSubmit() 与三处可选钩子（迷雾冻结 / 情报降级 / 降攻），
+   回归脚本直接调 doMove/doAttack 仍走原路径，12 字段裁决流水不受影响。
+   ============================================================ */
+
+/* ---------- 3-C 配置表 ---------- */
+const CMD_CONF = {
+  arcadeHqHp: 5,            // 街机指挥部 HP
+  kriegHqHp: 8,             // 军推指挥部 HP（比街机耐打）
+  hqMove: 1,                // 指挥部移动力 1（不移动、不攻击，仅登记）
+  chainSize: 3,             // 每方指挥部下辖 3 个单位 → 「指挥部 → 单位」两级链
+  baseDelay: 0,             // HQ 存活且通信正常：延迟 0（当阶段生效）
+  hqDownDelay: 1,           // HQ 被毁 / 被占领：延迟 1 大回合
+  ewDelayAdd: 1,            // 通信干扰：命令延迟再 +1
+  lossRate: 30,             // 每大回合 30% 概率命令丢失（%）
+  rogueAfter: 2,            // 连续 2 大回合未收到有效命令 → 失控
+  ewCommsAdd: 20,           // 通信干扰：通信中断概率 +20%
+  ewIntelDegrade: 1,        // 通信干扰：情报置信度降 1 级（与 3-A/3-D 联动）
+  sandstormCommsAdd: 10,    // 沙尘 +10%（由 weather.mjs 的 applyWeather 派生，不重复叠加）
+  arcadeFailRate: 30,       // 街机 HQ 被毁后每回合 30% 行动失败
+  arcadeAtkPenalty: 2,      // 街机 HQ 被毁后「仅降攻」：攻 −2（下限 1）
+};
+const CMD_HIGH_TERRAIN = new Set(["hill", "mountain", "highland", "ridge"]);
+
+/* ---------- 天气 / 地图元数据（两模式共用） ---------- */
+
+/** 通信修正只读 applyWeather()：沙尘 +10% 已在天气表内派生，不在此处重复叠加。 */
+function cmdWeather(wid) {
+  const d = applyWeather(wid);
+  return {
+    weatherId: wid, weatherName: weatherObj(wid).name,
+    commsFail: d.commsFail, sandstorm: wid === "sandstorm",
+    summary: "通信中断 " + d.commsFail + "%" + (wid === "sandstorm" ? "（沙尘 +10%）" : "（基准）"),
+  };
+}
+
+/** 通信干扰源：通信塔 / 电子战设施被某方控制 → 对「另一方」施加干扰。
+    与 3-D fogEW 共用 mapFogRules() 的 commsCells 真实格，方向按规格取另一方。 */
+function cmdEW(map, b) {
+  const rules = (b.fog && b.fog.rules) || mapFogRules(map);
+  if (!rules.ewFacility)
+    return { active: false, owner: null, jammedSides: [], note: "本图无通信塔/电子战设施" };
+  const owners = [];
+  for (const cid of rules.commsCells) {
+    const us = b.units.filter((u) => u.alive && u.cell === cid).sort((a, z) => z.enterSeq - a.enterSeq);
+    if (us.length && !owners.includes(us[0].side)) owners.push(us[0].side);
+  }
+  if (!owners.length)
+    return { active: false, owner: null, jammedSides: [], note: "设施中立（暂无控制方）" };
+  const owner = owners[0];
+  const jammedSides = (b.order || SIDES).filter((s) => s !== owner);
+  return { active: true, owner, jammedSides,
+    note: SIDE_CN[owner] + "控制通信塔/电子战设施，对 " +
+      jammedSides.map((s) => SIDE_CN[s]).join("/") + " 施加通信干扰" };
+}
+
+/** 供 3-D fogRefresh 读取：军推（c3）且设施被控时，受干扰方情报置信度整体降 1 级。
+    街机（weak）不施加通信干扰；b.cmd 缺失一律返回空数组，保证纯函数回归安全。 */
+function cmdJamSides(map, b) {
+  if (!b || !b.cmd || !b.cmd.c3) return [];
+  return cmdEW(map, b).jammedSides;
+}
+
+/** 街机 HQ 被毁 → 迷雾冻结（保留被毁前已获情报，不再实时刷新）。 */
+function cmdFogFrozen(b, side) {
+  const c = b && b.cmd;
+  if (!c || c.c3) return false;
+  const h = c.hq[side];
+  return !!(h && h.destroyed);
+}
+
+/** 街机 HQ 被毁 → 该方攻击「仅降攻」：攻 −2（下限 1）。默认 0，纯函数回归零影响。 */
+function cmdArcadeAtkPenalty(b, unit) {
+  const c = b && b.cmd;
+  if (!c || c.c3) return 0;
+  const h = c.hq[unit.side];
+  return h && h.destroyed ? CMD_CONF.arcadeAtkPenalty : 0;
+}
+
+/* ---------- 台账：初始化 / 刷新 / 指挥链 ---------- */
+
+function cmdInit(map, wid, b) {
+  const level = modeCfg("command").level;      // ← 唯一读表入口
+  const c3 = level === "c3";
+  const hp = c3 ? CMD_CONF.kriegHqHp : CMD_CONF.arcadeHqHp;
+  const hq = {}, chain = {}, units = {};
+  for (const s of b.order) {                   // 三方独立；2 人图 order 只有蓝/红 → 仅两方有 HQ
+    const cell = map.spawns && map.spawns[s] ? map.spawns[s].hq : null;
+    hq[s] = { side: s, cell, hp, maxHp: hp, alive: cell != null,
+      destroyed: false, capturedBy: null, destroyedRound: null, capturedRound: null,
+      move: CMD_CONF.hqMove, canAttack: false };
+    chain[s] = b.units.filter((u) => u.side === s).map((u) => u.uid);
+  }
+  for (const u of b.units) units[u.uid] = { lastCmdRound: 0, noCmdRounds: 0,
+    rogue: false, rogueSince: null, orders: 0 };
+  b.cmd = { level, c3, rules: mapFogRules(map), weather: cmdWeather(wid),
+    hq, chain, units, ew: cmdEW(map, b), queue: [], log: [], notices: [],
+    seq: 0, roundMark: 0, forceRoll: null };
+  cmdRefresh(map, wid, b);
+  cmdLogAll(map, wid, b);
+}
+
+/** 每次渲染前重算：指挥部被敌方单位站上即占领（取最后进入者），并刷新通信干扰。 */
+function cmdRefresh(map, wid, b) {
+  const c = b.cmd;
+  if (!c) return;
+  for (const s of b.order) {
+    const h = c.hq[s];
+    if (!h || !h.cell || h.destroyed) continue;
+    const occ = b.units.filter((u) => u.alive && u.cell === h.cell).sort((a, z) => z.enterSeq - a.enterSeq);
+    const enemy = occ.find((u) => u.side !== s);
+    if (enemy && h.capturedBy !== enemy.side) {
+      h.capturedBy = enemy.side; h.capturedRound = b.round;
+      c.notices.push({ round: b.round,
+        text: SIDE_CN[s] + "指挥部被" + SIDE_CN[enemy.side] + "占领，该方指挥链直接瘫痪" });
+    } else if (!enemy) h.capturedBy = null;
+  }
+  c.ew = cmdEW(map, b);
+}
+
+/** 该方指挥链是否瘫痪：指挥部被毁 或 被占领。 */
+function cmdHqDown(b, side) {
+  const h = b.cmd && b.cmd.hq[side];
+  return !!(h && (h.destroyed || h.capturedBy));
+}
+/** 命令延迟：街机即时 0；军推 HQ 瘫痪 → 1，通信干扰 → 再 +1。 */
+function cmdDelayFor(b, unit) {
+  const c = b.cmd;
+  if (!c || !c.c3) return 0;
+  let d = CMD_CONF.baseDelay;
+  if (cmdHqDown(b, unit.side)) d += CMD_CONF.hqDownDelay;
+  if (c.ew.active && c.ew.jammedSides.includes(unit.side)) d += CMD_CONF.ewDelayAdd;
+  return d;
+}
+/** 命令丢失率：军推 HQ 瘫痪或受干扰 → 30%，否则 0。 */
+function cmdLossRate(b, unit) {
+  const c = b.cmd;
+  if (!c || !c.c3) return 0;
+  return (cmdHqDown(b, unit.side) || (c.ew.active && c.ew.jammedSides.includes(unit.side)))
+    ? CMD_CONF.lossRate : 0;
+}
+/** 通信中断概率：天气表（含沙尘 +10%） + 通信干扰 +20%。 */
+function cmdCommsFailRate(b, side, wid) {
+  const c = b.cmd;
+  let r = cmdWeather(wid).commsFail;
+  if (c && c.c3 && c.ew.active && c.ew.jammedSides.includes(side)) r += CMD_CONF.ewCommsAdd;
+  return Math.min(100, r);
+}
+/** 掷骰：测试可注入 b.cmd.forceRoll 得到确定结果，避免回归 flaky。 */
+function cmdRoll(b) {
+  const c = b.cmd;
+  return c && typeof c.forceRoll === "number" ? c.forceRoll : Math.random() * 100;
+}
+function cmdIsRogue(b, unit) {
+  const rec = b.cmd && b.cmd.units[unit.uid];
+  return !!(rec && rec.rogue);
+}
+
+/* ---------- 统一命令入口（UI 调用；回归脚本直调 doMove/doAttack 不受影响） ---------- */
+
+/**
+ * 下达一条命令。action: move | attack | depot | hq | resupply | wait
+ * 街机：即时执行；HQ 被毁时 30% 行动失败（消耗行动）。
+ * 军推：命令进队列，delay>0 挂到下回合机动/交战阶段执行；丢失率命中则记「命令未能送达」。
+ */
+function cmdSubmit(map, wid, b, unit, action, payload) {
+  const c = b.cmd;
+  if (!c || !unit || !unit.alive) return cmdExec(map, wid, b, unit, action, payload || {});
+  if (cmdIsRogue(b, unit))
+    return { ok: false, msg: UNIT_OF[unit.type].name + " 已失控，由 AI 自主行动，无法直接控制" };
+
+  // 街机（weak）：即时执行；指挥部被毁后通信中断，30% 行动失败
+  if (!c.c3) {
+    if (cmdFogFrozen(b, unit.side) && cmdRoll(b) < CMD_CONF.arcadeFailRate) {
+      unit.acted = true;
+      c.log.push({ seq: ++c.seq, kind: "order", round: b.round, side: unit.side,
+        uid: unit.uid, action, issuedRound: b.round, effectiveRound: b.round,
+        delay: 0, lost: false, failed: true, rogue: false,
+        note: "指挥部被毁 · 30% 通信中断，本回合行动失败（命令未能送达）",
+        mapId: map.id, weather: wid });
+      return { ok: false, msg: "通信中断，命令未能送达，本回合行动失败" };
+    }
+    const res = cmdExec(map, wid, b, unit, action, payload || {});
+    if (res && res.ok) cmdMarkOrder(c, b, unit);
+    return res;
+  }
+
+  // 军推（c3）：命令阶段下达 → 队列 → 按延迟在机动/交战阶段执行
+  cmdRefresh(map, wid, b);
+  const delay = cmdDelayFor(b, unit);
+  const lossRate = cmdLossRate(b, unit);
+  const lost = lossRate > 0 && cmdRoll(b) < lossRate;
+  const issued = b.round, effective = issued + delay;
+  const order = { seq: ++c.seq, kind: "order", round: issued, side: unit.side,
+    uid: unit.uid, action, payload: payload || {},
+    issuedRound: issued, effectiveRound: effective,
+    delay, lost, failed: false, rogue: false, executed: false,
+    mapId: map.id, weather: wid };
+  c.queue.push(order);
+  order.note = lost ? "命令未能送达（丢失）"
+    : delay ? "命令已下达，延迟 " + delay + " 大回合，将于 R" + effective + " 生效"
+    : "命令即时生效（延迟 0）";
+  c.log.push(order);
+
+  if (lost) {
+    unit.acted = true;                        // 行动已消耗，但命令丢失
+    c.notices.push({ round: b.round,
+      text: SIDE_CN[unit.side] + " " + UNIT_OF[unit.type].name + " 的命令未能送达" });
+    return { ok: false, msg: "命令未能送达（30% 概率丢失），本回合行动已消耗" };
+  }
+  if (delay > 0) {
+    unit.acted = true;                        // 本回合已下令，等待下回合执行
+    return { ok: true, queued: true,
+      msg: "命令已进入队列，延迟 " + delay + " 大回合，将于第 " + effective + " 大回合生效" };
+  }
+  order.executed = true;
+  const res = cmdExec(map, wid, b, unit, action, payload || {});
+  if (res && res.ok) cmdMarkOrder(c, b, unit);
+  return res;
+}
+
+function cmdMarkOrder(c, b, unit) {
+  const rec = c.units[unit.uid];
+  if (rec) { rec.lastCmdRound = b.round; rec.noCmdRounds = 0; rec.orders++; }
+}
+
+/** 真正执行一条命令：只调用既有行动函数，不复制任何裁决逻辑。 */
+function cmdExec(map, wid, b, unit, action, p) {
+  if (action === "move" && p.toId) return doMove(map, wid, b, unit, p.toId);
+  if (action === "attack" && p.targetUid) return doAttack(map, wid, b, unit, p.targetUid);
+  if (action === "depot" && p.targetSide) return doAttackDepot(map, wid, b, unit, p.targetSide);
+  if (action === "hq" && p.targetSide) return doAttackHq(map, wid, b, unit, p.targetSide);
+  if (action === "resupply") return supplyResupplyOne(map, wid, b, unit);
+  if (action === "wait") {
+    unit.acted = true;
+    return { ok: true, msg: UNIT_OF[unit.type].name + " 待命（本回合行动已消耗）" };
+  }
+  return { ok: false, msg: "未知命令类型：" + action };
+}
+
+/* ---------- 指挥部攻击 / 目标 ---------- */
+
+function cmdHqTargets(map, wid, b, unit) {
+  const c = b.cmd;
+  if (!c) return [];
+  const from = cellById(map, unit.cell);
+  if (!from) return [];
+  const R = attackRangeOf(unit, wid);
+  return b.order.filter((s) => s !== unit.side && c.hq[s].cell && c.hq[s].alive && !c.hq[s].destroyed)
+    .map((s) => {
+      const h = c.hq[s], cc = cellById(map, h.cell);
+      return { side: s, cell: h.cell, hp: h.hp, maxHp: h.maxHp,
+        dist: cc ? cubeDist(from.cube, cc.cube) : Infinity };
+    }).filter((t) => t.dist <= R);
+}
+
+/** 攻击指挥部：每次 HP −1，归零摧毁并写全局提示（军推：可被占领而非仅摧毁）。 */
+function doAttackHq(map, wid, b, unit, targetSide) {
+  const c = b.cmd;
+  if (!c) return { ok: false, msg: "无指挥台账" };
+  const h = c.hq[targetSide];
+  if (!h || !h.cell || !h.alive) return { ok: false, msg: "该方指挥部不存在或已摧毁" };
+  if (targetSide === unit.side) return { ok: false, msg: "不能攻击己方指挥部" };
+  const from = cellById(map, unit.cell), to = cellById(map, h.cell);
+  if (!from || !to) return { ok: false, msg: "格位无效" };
+  const dist = cubeDist(from.cube, to.cube), R = attackRangeOf(unit, wid);
+  if (dist > R) return { ok: false, msg: "超出射程（" + dist + " > " + R + "）" };
+  const gate = supplyGate(map, wid, b, unit, "attack");
+  if (!gate.ok) return gate;
+  const sp = b.supply;
+  if (sp && sp.full) {
+    const rec = sp.units[unit.uid];
+    if (rec && rec.ammo !== null) rec.ammo = Math.max(0, rec.ammo - LOG_CONF.ammoCost[unit.type]);
+  }
+  h.hp = Math.max(0, h.hp - 1);
+  unit.acted = true;
+  const destroyed = h.hp <= 0;
+  if (destroyed) {
+    h.alive = false; h.destroyed = true; h.destroyedRound = b.round;
+    c.notices.push({ round: b.round,
+      text: "【全局提示】" + SIDE_CN[targetSide] + "指挥部被" + SIDE_CN[unit.side] + "摧毁！指挥链瘫痪" });
+  }
+  logRow(map, wid, b, {
+    side: unit.side, action: "hq", unit: UNIT_OF[unit.type].name,
+    from: unit.cell, to: h.cell,
+    raw: "攻击指挥部（HP " + (h.hp + 1) + " → " + h.hp + "）",
+    terrainMod: "距离 " + dist + " / 射程 " + R,
+    weatherMod: c.weather.summary,
+    final: destroyed ? "指挥部摧毁" : "指挥部余 HP " + h.hp + "/" + h.maxHp,
+    note: SIDE_CN[targetSide] + "指挥部" + (destroyed ? " · 已摧毁，全局提示" : ""),
+  });
+  cmdRefresh(map, wid, b);
+  return { ok: true,
+    msg: destroyed ? SIDE_CN[targetSide] + "指挥部被摧毁" : "命中指挥部，余 HP " + h.hp + "/" + h.maxHp,
+    destroyed };
+}
+
+/* ---------- 回合推进：执行队列 / 失控判定 / 失控 AI / 日志 ---------- */
+
+/** 保守型失控 AI：向最近补给点 / 己方指挥部 / 高地移动（只调用既有 reachableOf / doMove）。 */
+function cmdRogueAI(map, wid, b, unit) {
+  const c = b.cmd;
+  const goals = [];
+  const dep = b.supply && b.supply.depots[unit.side];
+  if (dep && dep.cell) goals.push(dep.cell);
+  if (c.hq[unit.side] && c.hq[unit.side].cell) goals.push(c.hq[unit.side].cell);
+  for (const cc of map.cells) if (CMD_HIGH_TERRAIN.has(cc.terrain)) { goals.push(cc.id); break; }
+  if (!goals.length) { unit.acted = true; return { ok: true, msg: "无自主行动目标，原地固守" }; }
+  const r = reachableOf(map, wid, b, unit);
+  const distOf = (cid, target) => {
+    const a = cellById(map, cid), z = cellById(map, target);
+    return a && z ? cubeDist(a.cube, z.cube) : Infinity;
+  };
+  const near = (cid) => Math.min(...goals.map((g) => distOf(cid, g)));
+  let best = null, bestD = Infinity;
+  for (const id of r.reach.keys()) {
+    if (id === unit.cell) continue;
+    const d = near(id);
+    if (d < bestD) { bestD = d; best = id; }
+  }
+  if (!best || bestD >= near(unit.cell)) {
+    unit.acted = true; return { ok: true, msg: "向最近补给点/高地固守" };
+  }
+  return doMove(map, wid, b, unit, best);
+}
+
+function cmdAdvanceRound(map, wid, b) {
+  const c = b.cmd;
+  if (!c || c.roundMark === b.round) return;
+  c.roundMark = b.round;
+  cmdRefresh(map, wid, b);
+
+  // 1. 执行到期的延迟命令（机动 / 交战阶段）
+  for (const q of c.queue.filter((x) => !x.executed && !x.lost && x.effectiveRound <= b.round)) {
+    const u = unitByUid(b, q.uid);
+    q.executed = true;
+    if (!u || !u.alive) {
+      q.result = "单位已不存在，命令作废";
+      c.log.push({ seq: ++c.seq, kind: "order", round: b.round, side: q.side, uid: q.uid,
+        action: q.action, issuedRound: q.issuedRound, effectiveRound: q.effectiveRound,
+        delay: q.delay, lost: false, failed: true, rogue: false,
+        note: q.result, mapId: map.id, weather: wid });
+      continue;
+    }
+    u.acted = false;                         // 新回合先放开，再由命令执行消耗
+    const res = cmdExec(map, wid, b, u, q.action, q.payload);
+    q.result = res && res.ok ? "已执行" : (res && res.msg) || "执行失败";
+    c.log.push({ seq: ++c.seq, kind: "order", round: b.round, side: q.side, uid: q.uid,
+      action: q.action, issuedRound: q.issuedRound, effectiveRound: q.effectiveRound,
+      delay: q.delay, lost: false, failed: !(res && res.ok), rogue: false,
+      note: "延迟命令于 R" + b.round + " 生效：" + q.result, mapId: map.id, weather: wid });
+    if (res && res.ok) cmdMarkOrder(c, b, u);
+  }
+
+  // 2. 失控判定：HQ 瘫痪后连续 2 大回合未收到有效命令
+  if (c.c3) for (const s of b.order) {
+    if (!cmdHqDown(b, s)) continue;
+    for (const u of b.units.filter((x) => x.side === s && x.alive)) {
+      const rec = c.units[u.uid];
+      if (!rec) continue;
+      if (rec.lastCmdRound >= b.round - 1) { rec.noCmdRounds = 0; continue; }
+      rec.noCmdRounds++;
+      if (!rec.rogue && rec.noCmdRounds >= CMD_CONF.rogueAfter) {
+        rec.rogue = true; rec.rogueSince = b.round;
+        c.log.push({ seq: ++c.seq, kind: "rogue", round: b.round, side: s, uid: u.uid,
+          action: "rogue", issuedRound: b.round, effectiveRound: b.round,
+          delay: 0, lost: false, failed: false, rogue: true,
+          note: "连续 " + CMD_CONF.rogueAfter + " 大回合未收到有效命令 → 进入失控（保守型 AI 自主行动）",
+          mapId: map.id, weather: wid });
+        c.notices.push({ round: b.round, text: SIDE_CN[s] + " " + UNIT_OF[u.type].name + " 失控" });
+      }
+    }
+  }
+
+  // 3. 失控单位自主行动（保守 AI）
+  for (const u of b.units) {
+    const rec = c.units[u.uid];
+    if (!u.alive || !rec || !rec.rogue || u.acted) continue;
+    const res = cmdRogueAI(map, wid, b, u);
+    c.log.push({ seq: ++c.seq, kind: "rogue", round: b.round, side: u.side, uid: u.uid,
+      action: "rogueAI", issuedRound: b.round, effectiveRound: b.round,
+      delay: 0, lost: false, failed: false, rogue: true,
+      note: "失控单位自主行动：" + (res && res.msg ? res.msg : "—"),
+      mapId: map.id, weather: wid });
+  }
+  cmdLogAll(map, wid, b);
+}
+
+/** 每方每大回合一条指挥日志：命令下达/生效/丢失/失控状态变化，含地图 ID 与天气。 */
+function cmdLogAll(map, wid, b) {
+  const c = b.cmd;
+  if (!c) return;
+  for (const s of b.order) {
+    const h = c.hq[s];
+    const orders = c.queue.filter((q) => q.side === s);
+    c.log.push({ seq: ++c.seq, kind: "round", round: b.round, side: s,
+      mapId: map.id, weather: wid, level: c.level,
+      hq: { cell: h.cell, hp: h.hp, maxHp: h.maxHp,
+        destroyed: h.destroyed, capturedBy: h.capturedBy },
+      chain: c.chain[s], delay: c.c3 ? cmdDelayFor(b, { side: s }) : 0,
+      commsFail: cmdCommsFailRate(b, s, wid),
+      ew: c.ew.active && c.ew.jammedSides.includes(s) ? c.ew.note : "",
+      issued: orders.length, lost: orders.filter((q) => q.lost).length,
+      pending: orders.filter((q) => !q.executed && !q.lost).length,
+      rogues: b.units.filter((u) => u.side === s && c.units[u.uid] && c.units[u.uid].rogue)
+        .map((u) => u.uid),
+      note: "每大回合指挥链 / 命令台账 / 失控状态" });
+  }
+}
+
+/* ---------- 渲染辅助 ---------- */
+
+/** 单位卡片上的指挥行：两级链 / 延迟 / 失控。 */
+function cmdRowHtml(b, u) {
+  const c = b.cmd;
+  if (!c) return "";
+  const rec = c.units[u.uid];
+  if (!rec) return "";
+  const down = cmdHqDown(b, u.side);
+  if (rec.rogue) return `<span class="cmdrow cmdrogue">失控 · 保守 AI 自主行动</span>`;
+  return `<span class="cmdrow ${down ? "cmddown" : "cmdok"}">链 HQ→${UNIT_OF[u.type].abbr}` +
+    ` · 延迟 ${cmdDelayFor(b, u)}${down ? " · 指挥链瘫痪" : ""}</span>`;
+}
+
+/** 3-C 指挥面板：模式 / 天气 / 干扰 / 三方 HQ 与指挥链 / 命令队列 / 命令日志。 */
+function renderCmdPanel(map, wid) {
+  const panel = $("#cmdpanel"), box = $("#d-cmd");
+  if (!panel || !box) return;
+  const mt = STATE.match, b = mt && mt.battle;
+  if (!b || !b.cmd || (mt.phase !== "battle" && mt.phase !== "result")) {
+    panel.classList.add("hidden"); return;
+  }
+  panel.classList.remove("hidden");
+  const c = b.cmd;
+  const notices = c.notices.slice(-4).reverse();
+  const hqRows = b.order.map((s) => {
+    const h = c.hq[s];
+    const state = h.destroyed ? "已摧毁" : h.capturedBy ? "被" + SIDE_CN[h.capturedBy] + "占领" : "正常";
+    const col = h.destroyed ? "#e0655a" : h.capturedBy ? "#e8c25c" : "#5cc08a";
+    return `<div class="rrow"><span style="color:${SIDE_COLOR[s]}">${SIDE_CN[s]}指挥部</span>
+      <b>${h.cell || "—"}</b><span class="dim">HP ${h.hp}/${h.maxHp} · 移 ${h.move}</span>
+      <span style="color:${col}">${state}</span>
+      <span class="dim">链 ${c.chain[s].length} 单位 · 延迟 ${c.c3 ? cmdDelayFor(b, { side: s }) : 0}</span></div>`;
+  }).join("");
+  const unitRows = b.units.map((u) => {
+    const rec = c.units[u.uid];
+    return `<div class="fogi"><span>${SIDE_CN[u.side]} ${UNIT_OF[u.type].name} · ${u.cell}${u.alive ? "" : " · 已击毁"}</span>
+      <b>${rec && rec.rogue ? "失控" : cmdHqDown(b, u.side) ? "链瘫痪" : "在链"}</b>
+      <i>${cmdRowHtml(b, u)} · 有效命令 ${rec ? rec.orders : 0} 条</i></div>`;
+  }).join("");
+  const queue = c.queue.slice(-8).reverse().map((q) => `<div class="cmdq">
+      <b>R${q.issuedRound} → R${q.effectiveRound}</b>
+      <span>${SIDE_CN[q.side]} ${UNIT_OF[(q.uid || "").split("/")[1]] ? UNIT_OF[(q.uid || "").split("/")[1]].name : q.uid} · ${q.action}</span>
+      <i>${q.lost ? "命令未能送达" : q.executed ? (q.result || "已执行") : "队列中（延迟 " + q.delay + "）"}</i>
+    </div>`).join("");
+  const orderLogs = c.log.filter((e) => e.kind === "order" || e.kind === "rogue")
+    .slice(-8).reverse().map((e) => `<div class="fogl"><b>R${e.round} ${SIDE_CN[e.side]}</b>
+      <span>${e.note || "—"}</span><i>${e.mapId} / ${e.weather} · 下达 R${e.issuedRound} · 生效 R${e.effectiveRound}${e.lost ? " · 丢失" : ""}${e.rogue ? " · 失控" : ""}</i></div>`).join("");
+  const recent = c.log.filter((e) => e.kind === "round").slice(-6).reverse()
+    .map((e) => `<div class="fogl"><b>R${e.round} ${SIDE_CN[e.side]}</b>
+      <span>HP ${e.hq.hp}/${e.hq.maxHp} · 命令 ${e.issued} · 丢失 ${e.lost} · 待执行 ${e.pending}${e.rogues.length ? " · 失控 " + e.rogues.length : ""}</span>
+      <i>${e.mapId} / ${e.weather} · 通信中断 ${e.commsFail}%${e.ew ? " · EW" : ""}</i></div>`).join("");
+  box.innerHTML = `
+    <div class="ph">3-C 指挥降级 <span class="dim">${c.c3 ? "军推 · 完整 C3 链（命令延迟 + 通信中断 + 失控）" : "街机 · 弱化（指挥部被毁仅降攻）"}</span>
+      <span class="dim">第 ${b.round} 大回合</span></div>
+    ${notices.length ? `<div class="cmdnotice">⚠ ${notices.map((n) => "R" + n.round + " " + n.text).join("；")}</div>` : ""}
+    <div class="rgrid">
+      <div class="rrow"><span>指挥等级</span><b>${c.level}</b><span class="dim">读 modeCfg("command")</span></div>
+      <div class="rrow"><span>天气</span><b>${c.weather.weatherName}</b><span class="dim">${c.weather.summary}（基准 ${BASELINES.commsFail}%${c.weather.sandstorm ? " + 沙尘 10%" : ""}）</span></div>
+      <div class="rrow"><span>地图规则</span><b>${c.rules.source}</b>
+        <span class="dim">通信塔 ${c.rules.commsCells.length} 格${c.rules.notes.length ? " · " + c.rules.notes[0] : ""}</span></div>
+      <div class="rrow"><span>通信干扰</span><b>${c.ew.active ? SIDE_CN[c.ew.owner] + "控制" : "未启用"}</b>
+        <span class="dim">${c.ew.note}${c.ew.active ? " · 延迟 +1 / 中断 +20% / 情报 −1 级" : ""}</span></div>
+      ${hqRows}
+    </div>
+    <div class="foglogh">指挥链与单位状态 <span class="dim">指挥部 → 3 单位两级链 · 三方独立</span></div>
+    <div class="foglist"><div class="foggrp">${unitRows}</div></div>
+    <div class="foglogh">命令队列 <span class="dim">命令阶段下达 → 机动/交战阶段按延迟执行</span></div>
+    <div class="cmdqueue">${queue || `<div class="dim fogempty">暂无命令</div>`}</div>
+    <div class="foglogh">命令日志 <span class="dim">下达回合 / 生效回合 / 是否丢失 / 失控状态变化</span></div>
+    <div class="foglog">${orderLogs || `<div class="dim">暂无</div>`}</div>
+    <div class="foglogh">每大回合指挥台账 <span class="dim">含地图 ID 与天气</span></div>
+    <div class="foglog">${recent || `<div class="dim">暂无</div>`}</div>`;
+}
+
 /* ---------- 行动执行 ---------- */
 
 function startBattle(map) {
@@ -3820,6 +4379,7 @@ function startBattle(map) {
   mt.covered = false;
   fogInit(map, STATE.selected.weatherId, mt.battle);      // 3-D 迷雾台账（模式已锁定）
   supplyInit(map, STATE.selected.weatherId, mt.battle);   // 3-B 后勤台账（模式已锁定）
+  cmdInit(map, STATE.selected.weatherId, mt.battle);      // 3-C 指挥台账（模式已锁定）
   mt.picking = false;
   mt.lastResult = null;
   let i = 0;
@@ -3912,7 +4472,10 @@ function doAttack(map, wid, b, unit, targetUid) {
   const r = resolveAttack(map, wid, unit, tgt);
   // 3-B 街机：紧张/中断使攻击 ×0.8 / ×0.5（只作用于执行层，纯函数 resolveAttack 不变）
   const mul = supplyArcadeMul(b, unit);
-  const finalDmg = Math.max(1, Math.round(r.dmg * mul));
+  // 3-C 街机：指挥部被毁「仅降攻」攻 −2（pen=0 时计算路径与原来逐字一致）
+  const pen = cmdArcadeAtkPenalty(b, unit);
+  const baseDmg = pen ? Math.max(1, Math.round(Math.max(1, r.base - pen) * r.roll)) : r.dmg;
+  const finalDmg = Math.max(1, Math.round(baseDmg * mul));
   tgt.hp = Math.max(0, tgt.hp - finalDmg);
   const killed = tgt.hp <= 0;
   if (killed) tgt.alive = false;
@@ -3938,6 +4501,7 @@ function doAttack(map, wid, b, unit, targetUid) {
       "（射程 " + dist + "/" + R + "）",
     terrainMod: r.terrainMod,
     weatherMod: r.weatherMod + (mul < 1 ? "；3-B 补给紧张/中断 攻击 ×" + mul : "") +
+      (pen ? "；3-C 指挥部被毁 攻 −" + pen : "") +
       (ammoUsed ? "；3-B 弹药 −" + ammoUsed : ""),
     final: "伤害 " + finalDmg + "（×" + r.roll + "）" + (killed ? " · 击毁" : "") +
       "；目标余 " + tgt.hp + "/" + tgt.maxHp,
@@ -3950,7 +4514,8 @@ function doAttack(map, wid, b, unit, targetUid) {
     msg: r.atkType + " 打 " + r.defType + "：" + finalDmg + " 伤害" +
       (killed ? "，目标被击毁" : "，目标余 " + tgt.hp + " HP") +
       (r.commsFail ? "（通信中断，攻 −" + COMMS_PENALTY + "）" : "") +
-      (mul < 1 ? "（3-B 补给 ×" + mul + "）" : ""),
+      (mul < 1 ? "（3-B 补给 ×" + mul + "）" : "") +
+      (pen ? "（3-C 指挥部被毁 攻 −" + pen + "）" : ""),
     killed,
   };
 }
@@ -3981,6 +4546,7 @@ function endSideWindow(map) {
   fogAdvanceRound(map, STATE.selected.weatherId, b);      // 情报衰减 + 每方每大回合迷雾日志
   supplyAdvanceRound(map, STATE.selected.weatherId, b);   // 补给链补充 / 街机中断 HP−1 + 后勤日志
   for (const u of b.units) u.acted = false;
+  cmdAdvanceRound(map, STATE.selected.weatherId, b);      // 3-C 延迟命令执行 / 失控 AI / 指挥日志
   let j = 0;
   while (j < b.order.length && isOutSide(b, b.order[j])) j++;
   if (j >= b.order.length) { finishBattle(map, "场上已无存活方"); return; }
@@ -4125,6 +4691,12 @@ window.__LIB = {
   supplyInit, supplyRefresh, supplyAdvanceRound, supplyLogAll,
   supplyGate, supplyArcadeMul, supplyResupplyOne, supplyDepotTargets,
   doAttackDepot, supplyUnitView, supplyRowHtml,
+  /* 3-C 指挥降级 */
+  CMD_CONF, CMD_HIGH_TERRAIN, cmdWeather, cmdEW, cmdJamSides, cmdFogFrozen,
+  cmdArcadeAtkPenalty, cmdInit, cmdRefresh, cmdHqDown, cmdDelayFor, cmdLossRate,
+  cmdCommsFailRate, cmdRoll, cmdIsRogue, cmdSubmit, cmdExec, cmdMarkOrder,
+  cmdHqTargets, doAttackHq, cmdRogueAI, cmdAdvanceRound, cmdLogAll,
+  cmdRowHtml, renderCmdPanel,
 };
 
 </script>
